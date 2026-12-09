@@ -112,9 +112,6 @@ sudo ./meshlink -mode client \
 | `-network` | 网络名，服务器与所有节点需一致；留空表示开放 |
 | `-network-secret` | 网络共享密钥，服务器以此为每个节点校验 HMAC |
 | `-advertise` | client 模式：代理暴露的子网，逗号分隔的 CIDR |
-| `-ui` | client 模式：本地 Web 控制台地址，默认 `127.0.0.1:7801`，留空关闭 |
-| `-chat` | client 模式：虚拟网段聊天室，默认开启（监听虚拟 IP:7802） |
-| `-share` | client 模式：通过虚拟网段共享的目录（监听虚拟 IP:7803） |
 | `-config` | 配置文件路径（JSON），命令行显式参数优先 |
 
 ### 5. 网络隔离与认证
@@ -281,28 +278,6 @@ docker compose --profile node up -d   # 同时启动示例节点
 ```
 
 环境变量：`MODE`（server/client）、`NAME`、`LISTEN`（server）、`SERVER`（client）、`TUN`、`RELAY`（true/false）。
-
-### 8. 大厅：控制台、聊天室与文件共享
-
-节点启动后默认在 `127.0.0.1:7801` 提供 Web 控制台，功能对应 MCTier 的大厅视图：
-
-```sh
-# 启动节点，自动开启控制台与聊天室
-./meshlink -mode client -name alice -server relay.example.com:7800 \
-  -network home -network-secret my-secret
-
-# 额外共享本地目录，供同网络成员下载
-./meshlink -mode client -name alice -server relay.example.com:7800 \
-  -network home -network-secret my-secret -share /srv/files
-```
-
-浏览器打开 `http://127.0.0.1:7801`：
-
-- **成员**：显示在线节点、虚拟 IP、当前路径（`direct` / `relay:节点名` / `server`）、RTT、代理子网
-- **聊天室**：消息通过虚拟网段点对点转发（`虚拟IP:7802`），不经过信令服务器
-- **文件共享**：列出 `-share` 目录内容，下载地址为 `http://本机虚拟IP:7803/文件名`，其他成员同样可通过虚拟网段访问
-
-聊天室与文件共享都监听在虚拟地址上，因此只在组网内部可达。控制台本身只监听本机回环地址，不对外暴露。
 
 ## 已知限制
 

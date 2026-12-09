@@ -30,19 +30,9 @@ services:
       SECRET: ""
       # 代理本地子网，逗号分隔
       ADVERTISE: ""
-      # 控制台；容器内需监听 0.0.0.0 才能从宿主访问，建议只映射到本地
-      UI_ADDR: "0.0.0.0:7801"
-      # 虚拟网段聊天室开关
-      CHAT: "true"
-      # 共享目录（需挂载进容器）
-      SHARE_DIR: ""
     cap_add:
       - NET_ADMIN
     devices:
       - /dev/net/tun
-    ports:
-      - "127.0.0.1:7801:7801"
-    volumes:
-      - ./share:/share:ro
     sysctls:
       net.ipv4.ip_forward: "1"

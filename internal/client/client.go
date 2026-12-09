@@ -50,11 +50,6 @@ type Client struct {
 	networkName   string
 	networkSecret string
 	advertise     []string
-	uiAddr        string
-	chatEnabled   bool
-	shareDir      string
-	chatPort      int
-	sharePort     int
 
 	kp        *secure.KeyPair
 	selfID    uint64
@@ -81,9 +76,6 @@ type Options struct {
 	NetworkName   string
 	NetworkSecret string
 	Advertise     []string
-	UIAddr        string
-	Chat          bool
-	ShareDir      string
 }
 
 // New 创建客户端。Servers 是逗号分隔的多个信令入口（可为域名）；
@@ -113,11 +105,6 @@ func New(opts Options) *Client {
 		networkName:   opts.NetworkName,
 		networkSecret: opts.NetworkSecret,
 		advertise:     adv,
-		uiAddr:        opts.UIAddr,
-		chatEnabled:   opts.Chat,
-		shareDir:      opts.ShareDir,
-		chatPort:      7802,
-		sharePort:     7803,
 		peers:         map[uint64]*peerState{},
 		routesAdded:   map[string]bool{},
 	}
@@ -195,8 +182,6 @@ func (c *Client) serve(ctx context.Context, dev *tun.Device) error {
 	defer udp.Close()
 
 	log.Printf("节点 %q 已上线: id=%x vip=%s vip6=%s tun=%s", c.name, c.selfID, c.selfVIP, c.selfVIP6, dev.Name())
-
-	c.startLobby(ctx)
 
 	go c.signalMaintain(ctx)
 	go c.tunLoop()

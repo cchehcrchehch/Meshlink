@@ -39,8 +39,8 @@ func Run(provider TunProvider, configJSON string) string {
 	if err := json.Unmarshal([]byte(configJSON), &cfg); err != nil {
 		return "配置解析失败: " + err.Error()
 	}
-	if cfg.Name == "" || cfg.Servers == "" {
-		return "节点名和服务器地址不能为空"
+	if cfg.Name == "" {
+		return "节点名不能为空"
 	}
 
 	mu.Lock()

@@ -2,10 +2,12 @@ package com.meshlink.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.net.VpnService;
@@ -14,6 +16,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -31,13 +34,9 @@ import mobile.Mobile;
 public class MainActivity extends Activity {
     private static final int REQUEST_VPN = 1;
     private static final int REQUEST_NOTIFY = 2;
+    private static final String PREFS = "meshlink";
 
-    private EditText serverInput;
     private EditText nameInput;
-    private CheckBox relayInput;
-    private EditText networkInput;
-    private EditText secretInput;
-    private EditText advertiseInput;
     private Button toggleButton;
     private TextView statusText;
     private TextView stateText;
@@ -46,6 +45,7 @@ public class MainActivity extends Activity {
     private View stateDot;
     private LinearLayout peerContainer;
     private TextView peerEmpty;
+    private SharedPreferences prefs;
 
     private boolean connected;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -78,13 +78,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 21) {
             getWindow().setStatusBarColor(0xFF1D4ED8);
         }
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
-        serverInput = findViewById(R.id.server);
         nameInput = findViewById(R.id.node_name);
-        relayInput = findViewById(R.id.relay);
-        networkInput = findViewById(R.id.network);
-        secretInput = findViewById(R.id.secret);
-        advertiseInput = findViewById(R.id.advertise);
         toggleButton = findViewById(R.id.toggle);
         statusText = findViewById(R.id.status);
         stateText = findViewById(R.id.state_text);
@@ -94,6 +90,8 @@ public class MainActivity extends Activity {
         peerContainer = findViewById(R.id.peer_container);
         peerEmpty = findViewById(R.id.peer_empty);
 
+        nameInput.setText(prefs.getString("name", ""));
+
         toggleButton.setOnClickListener(v -> {
             if (connected) {
                 stopVpn();
@@ -101,11 +99,40 @@ public class MainActivity extends Activity {
                 startVpn();
             }
         });
+        findViewById(R.id.settings).setOnClickListener(v -> showSettings());
 
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFY);
         }
+    }
+
+    private void showSettings() {
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null, false);
+        EditText server = view.findViewById(R.id.server);
+        EditText network = view.findViewById(R.id.network);
+        EditText secret = view.findViewById(R.id.secret);
+        EditText advertise = view.findViewById(R.id.advertise);
+        CheckBox relay = view.findViewById(R.id.relay);
+
+        server.setText(prefs.getString("server", ""));
+        network.setText(prefs.getString("network", ""));
+        secret.setText(prefs.getString("secret", ""));
+        advertise.setText(prefs.getString("advertise", ""));
+        relay.setChecked(prefs.getBoolean("relay", false));
+
+        new AlertDialog.Builder(this)
+                .setTitle("设置")
+                .setView(view)
+                .setPositiveButton("保存", (dialog, which) -> prefs.edit()
+                        .putString("server", server.getText().toString().trim())
+                        .putString("network", network.getText().toString().trim())
+                        .putString("secret", secret.getText().toString().trim())
+                        .putString("advertise", advertise.getText().toString().trim())
+                        .putBoolean("relay", relay.isChecked())
+                        .apply())
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     @Override
@@ -127,14 +154,19 @@ public class MainActivity extends Activity {
         super.onStop();
         unregisterReceiver(statusReceiver);
         handler.removeCallbacks(tick);
+        prefs.edit().putString("name", nameInput.getText().toString().trim()).apply();
     }
 
     private void startVpn() {
-        String servers = serverInput.getText().toString().trim();
         String name = nameInput.getText().toString().trim();
-        if (servers.isEmpty() || name.isEmpty()) {
-            statusText.setText("请填写服务器地址和节点名");
+        if (name.isEmpty()) {
+            statusText.setText("请填写节点名");
             return;
+        }
+        prefs.edit().putString("name", name).apply();
+        String servers = prefs.getString("server", "");
+        if (servers.isEmpty()) {
+            statusText.setText("未配置服务器地址，可在左下角「设置」中填写；连接后将无法上线");
         }
         Intent prepare = VpnService.prepare(this);
         if (prepare != null) {
@@ -159,12 +191,12 @@ public class MainActivity extends Activity {
     private void launchService() {
         Intent intent = new Intent(this, MeshlinkVpnService.class)
                 .setAction(MeshlinkVpnService.ACTION_START)
-                .putExtra(MeshlinkVpnService.EXTRA_SERVERS, serverInput.getText().toString().trim())
+                .putExtra(MeshlinkVpnService.EXTRA_SERVERS, prefs.getString("server", ""))
                 .putExtra(MeshlinkVpnService.EXTRA_NAME, nameInput.getText().toString().trim())
-                .putExtra(MeshlinkVpnService.EXTRA_RELAY, relayInput.isChecked())
-                .putExtra(MeshlinkVpnService.EXTRA_NETWORK, networkInput.getText().toString().trim())
-                .putExtra(MeshlinkVpnService.EXTRA_SECRET, secretInput.getText().toString().trim())
-                .putExtra(MeshlinkVpnService.EXTRA_ADVERTISE, advertiseInput.getText().toString().trim());
+                .putExtra(MeshlinkVpnService.EXTRA_RELAY, prefs.getBoolean("relay", false))
+                .putExtra(MeshlinkVpnService.EXTRA_NETWORK, prefs.getString("network", ""))
+                .putExtra(MeshlinkVpnService.EXTRA_SECRET, prefs.getString("secret", ""))
+                .putExtra(MeshlinkVpnService.EXTRA_ADVERTISE, prefs.getString("advertise", ""));
         if (Build.VERSION.SDK_INT >= 26) {
             startForegroundService(intent);
         } else {
@@ -185,11 +217,8 @@ public class MainActivity extends Activity {
     private void setConnected(boolean value) {
         connected = value;
         toggleButton.setText(value ? "断开" : "连接");
-        toggleButton.setBackgroundResource(R.drawable.bg_primary);
-        for (EditText field : new EditText[]{serverInput, nameInput, networkInput, secretInput, advertiseInput}) {
-            field.setEnabled(!value);
-        }
-        relayInput.setEnabled(!value);
+        nameInput.setEnabled(!value);
+        findViewById(R.id.settings).setEnabled(!value);
     }
 
     private void refreshStatus() {

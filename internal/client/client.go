@@ -209,6 +209,9 @@ func (c *Client) serve(ctx context.Context, dev *tun.Device) error {
 
 // dialServer 按配置顺序尝试各个入口，返回首个连接成功的控制连接。
 func (c *Client) dialServer() (net.Conn, error) {
+	if len(c.servers) == 0 {
+		return nil, errors.New("未配置服务器地址")
+	}
 	var lastErr error
 	for _, addr := range c.servers {
 		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)

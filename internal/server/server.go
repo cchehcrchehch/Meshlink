@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"meshlink/internal/auth"
 	"meshlink/internal/proto"
 	"meshlink/internal/signal"
 )
@@ -30,16 +31,25 @@ type peerEntry struct {
 
 // Server 持有全部节点状态。
 type Server struct {
-	name    string
-	mu      sync.Mutex
-	peers   map[uint64]*peerEntry
-	usedVIP map[byte]bool
-	udp     *net.UDPConn
+	name          string
+	networkName   string
+	networkSecret string
+	mu            sync.Mutex
+	peers         map[uint64]*peerEntry
+	usedVIP       map[byte]bool
+	udp           *net.UDPConn
 }
 
-// New 创建服务器实例。
-func New(name string) *Server {
-	return &Server{name: name, peers: map[uint64]*peerEntry{}, usedVIP: map[byte]bool{}}
+// New 创建服务器实例。networkName 非空时只接受同名网络的节点，
+// networkSecret 非空时会校验节点上报的 HMAC 校验值。
+func New(name, networkName, networkSecret string) *Server {
+	return &Server{
+		name:          name,
+		networkName:   networkName,
+		networkSecret: networkSecret,
+		peers:         map[uint64]*peerEntry{},
+		usedVIP:       map[byte]bool{},
+	}
 }
 
 // Run 在 listen 地址上同时提供 TCP 信令与 UDP 数据面，阻塞至出错。
@@ -87,6 +97,16 @@ func (s *Server) handleConn(conn net.Conn) {
 		enc.Encode(signal.Message{Type: signal.TypeError, Error: "需要先发送 register"})
 		return
 	}
+	if s.networkName != "" && req.Network != s.networkName {
+		enc.Encode(signal.Message{Type: signal.TypeError, Error: "网络名不匹配"})
+		return
+	}
+	if s.networkName != "" && s.networkSecret != "" {
+		if !auth.Verify(s.networkSecret, req.Peer.Name, req.Peer.PubKey, req.Auth) {
+			enc.Encode(signal.Message{Type: signal.TypeError, Error: "网络密钥无效"})
+			return
+		}
+	}
 	name := req.Peer.Name
 	if name == "" {
 		enc.Encode(signal.Message{Type: signal.TypeError, Error: "节点名不能为空"})
@@ -115,6 +135,7 @@ func (s *Server) handleConn(conn net.Conn) {
 		VIP6:   v6,
 		PubKey: req.Peer.PubKey,
 		Relay:  req.Peer.Relay,
+		Routes: req.Peer.Routes,
 	}
 	self := entry.info
 	peers := s.snapshotLocked()

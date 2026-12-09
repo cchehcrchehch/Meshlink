@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=/etc/meshlink/node.env
-ExecStart=/usr/local/bin/meshlink -mode client -name ${NAME} -server ${SERVER} -tun ${TUN} ${RELAY_ARG}
+ExecStart=/usr/local/bin/meshlink -mode client -name ${NAME} -server ${SERVER} -tun ${TUN} ${RELAY_ARG} ${NETWORK_ARG} ${SECRET_ARG} ${ADVERTISE_ARG}
 Restart=always
 RestartSec=3
 LimitNOFILE=65535

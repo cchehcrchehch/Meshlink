@@ -109,6 +109,60 @@ sudo ./meshlink -mode client \
 | `-listen` | server 模式：监听地址，默认 `:7800` |
 | `-tun` | client 模式：TUN 接口名，Linux 默认 `ml0`，Windows 为 Wintun 适配器名 |
 | `-relay` | client 模式：允许本节点充当其他节点的中继 |
+| `-network` | 网络名，服务器与所有节点需一致；留空表示开放 |
+| `-network-secret` | 网络共享密钥，服务器以此为每个节点校验 HMAC |
+| `-advertise` | client 模式：代理暴露的子网，逗号分隔的 CIDR |
+| `-config` | 配置文件路径（JSON），命令行显式参数优先 |
+
+### 5. 网络隔离与认证
+
+服务器与节点使用同一个网络名和密钥后，不同网络互不可见，且服务器会校验节点身份：
+
+```sh
+# 服务器
+./meshlink -mode server -name relay -listen :7800 \
+  -network home -network-secret my-secret
+
+# 节点
+./meshlink -mode client -name office -server relay.example.com:7800 \
+  -network home -network-secret my-secret
+```
+
+校验值为 `HMAC-SHA256(密钥, 节点名 + "\n" + 公钥)`，密钥本身不经过控制通道传输。
+
+### 6. 子网代理
+
+节点可以把本地局域网段暴露给整个虚拟网络，其他节点访问该网段时流量会转发到该节点：
+
+```sh
+./meshlink -mode client -name office-gw -server relay.example.com:7800 \
+  -advertise 192.168.1.0/24,10.10.0.0/16
+```
+
+- 发起方会为本节点自动添加指向 TUN 的子网路由（Linux/Windows）
+- Android 会在建立 VPN 时把当时已知的子网加入路由，后续新增子网需重连生效
+- 代理节点需要开启内核转发（`net.ipv4.ip_forward=1`）并自行配置 NAT，才能访问其 LAN
+
+### 7. 配置文件
+
+`-config` 支持 JSON 配置，命令行显式给出的参数优先：
+
+```json
+{
+  "mode": "client",
+  "name": "office",
+  "servers": "relay.example.com:7800,relay2.example.com:7800",
+  "tun": "ml0",
+  "relay": true,
+  "network_name": "home",
+  "network_secret": "my-secret",
+  "advertise": ["192.168.1.0/24"]
+}
+```
+
+```sh
+./meshlink -config /etc/meshlink/client.json
+```
 
 ### 4. 访问对端
 
@@ -230,7 +284,7 @@ docker compose --profile node up -d   # 同时启动示例节点
 - 数据面（打洞、中继、加密收发）尚未在真实设备上做端到端联调，目前验证覆盖编译、单元测试与信令注册流程
 - 节点密钥对每次启动重新生成，重启后其他节点会自动重建会话
 - 暂不支持 macOS、iOS 与鸿蒙
-- 目前没有节点身份认证与访问控制，请勿直接暴露在公网
+- 网络密钥只做节点准入校验，控制通道仍未加密（建议在内网使用或前置 TLS 代理），且没有按节点粒度的访问控制
 
 ## 安全提示
 

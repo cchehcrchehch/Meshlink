@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"meshlink/internal/auth"
 	"meshlink/internal/proto"
 	"meshlink/internal/secure"
 	"meshlink/internal/signal"
@@ -29,6 +30,7 @@ type peerState struct {
 	info       signal.PeerInfo
 	vip        net.IP
 	vip6       net.IP
+	routes     []*net.IPNet
 	session    *secure.Session
 	endpoint   *net.UDPAddr
 	directAddr *net.UDPAddr
@@ -45,6 +47,10 @@ type Client struct {
 	tunName string
 	isRelay bool
 
+	networkName   string
+	networkSecret string
+	advertise     []string
+
 	kp        *secure.KeyPair
 	selfID    uint64
 	selfVIP   net.IP
@@ -56,21 +62,52 @@ type Client struct {
 	serverUDP *net.UDPAddr
 	tun       *tun.Device
 
-	mu    sync.RWMutex
-	peers map[uint64]*peerState
+	mu          sync.RWMutex
+	peers       map[uint64]*peerState
+	routesAdded map[string]bool
 }
 
-// New 创建客户端。servers 是逗号分隔的多个信令入口（可为域名），
-// relay 为 true 时本节点可充当其他节点的中继。
-func New(name, servers, tunName string, relay bool) *Client {
-	list := strings.Split(servers, ",")
+// Options 是客户端配置。
+type Options struct {
+	Name          string
+	Servers       string
+	TunName       string
+	Relay         bool
+	NetworkName   string
+	NetworkSecret string
+	Advertise     []string
+}
+
+// New 创建客户端。Servers 是逗号分隔的多个信令入口（可为域名）；
+// Advertise 是本节点代理暴露的子网列表。
+func New(opts Options) *Client {
+	list := strings.Split(opts.Servers, ",")
 	sanitized := list[:0]
 	for _, s := range list {
 		if s = strings.TrimSpace(s); s != "" {
 			sanitized = append(sanitized, s)
 		}
 	}
-	return &Client{name: name, servers: sanitized, tunName: tunName, isRelay: relay, peers: map[uint64]*peerState{}}
+	var adv []string
+	for _, r := range opts.Advertise {
+		r = strings.TrimSpace(r)
+		if r != "" {
+			if _, _, err := net.ParseCIDR(r); err == nil {
+				adv = append(adv, r)
+			}
+		}
+	}
+	return &Client{
+		name:          opts.Name,
+		servers:       sanitized,
+		tunName:       opts.TunName,
+		isRelay:       opts.Relay,
+		networkName:   opts.NetworkName,
+		networkSecret: opts.NetworkSecret,
+		advertise:     adv,
+		peers:         map[uint64]*peerState{},
+		routesAdded:   map[string]bool{},
+	}
 }
 
 // Run 启动节点并阻塞直到 ctx 取消或发生不可恢复错误。
@@ -99,8 +136,9 @@ func (c *Client) Run(ctx context.Context) error {
 }
 
 // TunProvider 由宿主（如 Android VpnService）实现，在拿到分配的虚拟地址后建立 TUN 并返回 fd。
+// routes 是其他节点代理暴露的子网（逗号分隔的 CIDR），供平台预先加路由。
 type TunProvider interface {
-	Establish(vip4 string, vip6 string) int
+	Establish(vip4 string, vip6 string, routes string) int
 }
 
 // RunWithProvider 先注册取得虚拟地址，再交由宿主建立 VPN，接管其 tun fd 运行。
@@ -121,7 +159,7 @@ func (c *Client) RunWithProvider(ctx context.Context, p TunProvider) error {
 	if c.selfVIP6 != nil {
 		vip6 = c.selfVIP6.String()
 	}
-	fd := p.Establish(c.selfVIP.String(), vip6)
+	fd := p.Establish(c.selfVIP.String(), vip6, strings.Join(c.reachableRoutes(), ","))
 	if fd < 0 {
 		return errors.New("宿主未能建立 VPN")
 	}
@@ -175,7 +213,14 @@ func (c *Client) registerSession() error {
 		return fmt.Errorf("连接信令服务器: %w", err)
 	}
 	enc := json.NewEncoder(conn)
-	req := signal.Message{Type: signal.TypeRegister, Peer: &signal.PeerInfo{Name: c.name, PubKey: c.kp.PublicBase64(), Relay: c.isRelay}}
+	req := signal.Message{
+		Type:    signal.TypeRegister,
+		Network: c.networkName,
+		Peer:    &signal.PeerInfo{Name: c.name, PubKey: c.kp.PublicBase64(), Relay: c.isRelay, Routes: c.advertise},
+	}
+	if c.networkName != "" && c.networkSecret != "" {
+		req.Auth = auth.Proof(c.networkSecret, c.name, c.kp.PublicBase64())
+	}
 	if err := enc.Encode(req); err != nil {
 		conn.Close()
 		return err
@@ -308,9 +353,9 @@ func (c *Client) readSignals() error {
 	}
 }
 
+// applyPeers 应用节点表，并在需要时为代理子网补加本地路由。
 func (c *Client) applyPeers(list []signal.PeerInfo) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	seen := make(map[uint64]bool, len(list))
 	for _, p := range list {
 		if p.ID == c.selfID {
@@ -327,8 +372,14 @@ func (c *Client) applyPeers(list []signal.PeerInfo) {
 		ps.isRelay = p.Relay
 		ps.vip = net.ParseIP(p.VIP).To4()
 		ps.vip6 = net.ParseIP(p.VIP6)
+		ps.routes = ps.routes[:0]
+		for _, cidr := range p.Routes {
+			if _, n, err := net.ParseCIDR(cidr); err == nil {
+				ps.routes = append(ps.routes, n)
+			}
+		}
 		if p.Endpoint != "" {
-			if a, err := net.ResolveUDPAddr("udp4", p.Endpoint); err == nil {
+			if a, err := net.ResolveUDPAddr("udp", p.Endpoint); err == nil {
 				ps.endpoint = a
 			}
 		}
@@ -345,6 +396,49 @@ func (c *Client) applyPeers(list []signal.PeerInfo) {
 		if !seen[id] {
 			delete(c.peers, id)
 		}
+	}
+	c.mu.Unlock()
+
+	c.syncTunRoutes()
+}
+
+// reachableRoutes 汇总其他节点代理暴露的子网，供宿主在建立 TUN 时预置路由。
+func (c *Client) reachableRoutes() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range c.peers {
+		for _, cidr := range p.info.Routes {
+			if !seen[cidr] {
+				seen[cidr] = true
+				out = append(out, cidr)
+			}
+		}
+	}
+	return out
+}
+
+// syncTunRoutes 把尚未加过路由的代理子网写入本地 TUN。
+func (c *Client) syncTunRoutes() {
+	if c.tun == nil {
+		return
+	}
+	for _, cidr := range c.reachableRoutes() {
+		c.mu.Lock()
+		added := c.routesAdded[cidr]
+		c.mu.Unlock()
+		if added {
+			continue
+		}
+		if err := c.tun.AddRoute(cidr); err != nil {
+			log.Printf("添加子网路由 %s 失败: %v", cidr, err)
+			continue
+		}
+		c.mu.Lock()
+		c.routesAdded[cidr] = true
+		c.mu.Unlock()
+		log.Printf("已添加子网路由 %s", cidr)
 	}
 }
 
@@ -383,10 +477,19 @@ func (c *Client) forwardPacket(pkt []byte) {
 
 	c.mu.RLock()
 	var ps *peerState
+	bestPrefix := -1
 	for _, p := range c.peers {
 		if (p.vip != nil && p.vip.Equal(dstIP)) || (p.vip6 != nil && p.vip6.Equal(dstIP)) {
 			ps = p
 			break
+		}
+		for _, n := range p.routes {
+			if n.Contains(dstIP) {
+				if ones, _ := n.Mask.Size(); ones > bestPrefix {
+					bestPrefix = ones
+					ps = p
+				}
+			}
 		}
 	}
 	if ps == nil || ps.session == nil {

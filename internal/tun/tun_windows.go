@@ -130,6 +130,23 @@ func (d *Device) Close() error {
 	return nil
 }
 
+// AddRoute 把子网路由指向 Wintun 适配器。
+func (d *Device) AddRoute(cidr string) error {
+	family := "ipv4"
+	if strings.Contains(cidr, ":") {
+		family = "ipv6"
+	}
+	out, err := exec.Command("netsh", "interface", family, "add", "route", cidr, d.name).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if strings.Contains(msg, "already exists") || strings.Contains(msg, "已存在") {
+			return nil
+		}
+		return fmt.Errorf("netsh add route %s: %v (%s)", cidr, err, msg)
+	}
+	return nil
+}
+
 // Configure 通过 netsh 配置地址、MTU 并启用接口。
 func (d *Device) Configure(v4, v6 string, mtu int) error {
 	steps := [][]string{

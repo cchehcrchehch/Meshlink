@@ -7,6 +7,9 @@ services:
       MODE: server
       NAME: relay
       LISTEN: ":7800"
+      # 网络隔离（可选）
+      NETWORK: ""
+      SECRET: ""
     ports:
       - "7800:7800/tcp"
       - "7800:7800/udp"
@@ -23,6 +26,10 @@ services:
       SERVER: relay.example.com:7800
       TUN: ml0
       RELAY: "true"
+      NETWORK: ""
+      SECRET: ""
+      # 代理本地子网，逗号分隔
+      ADVERTISE: ""
     cap_add:
       - NET_ADMIN
     devices:

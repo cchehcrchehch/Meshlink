@@ -30,6 +30,9 @@ func (d *Device) Write(p []byte) (int, error) { return 0, errors.New("not suppor
 // Close 无操作。
 func (d *Device) Close() error { return nil }
 
+// AddRoute 在不支持的平台无操作（Android 由 VpnService 预先添加）。
+func (d *Device) AddRoute(cidr string) error { return nil }
+
 // Configure 恒返回错误。
 func (d *Device) Configure(v4, v6 string, mtu int) error {
 	return errors.New("not supported")

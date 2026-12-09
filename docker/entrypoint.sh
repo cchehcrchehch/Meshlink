@@ -3,10 +3,14 @@ set -eu
 
 case "${MODE:-server}" in
   server)
-    exec /usr/local/bin/meshlink \
-      -mode server \
-      -name "${NAME:-relay}" \
-      -listen "${LISTEN:-:7800}"
+    set -- -mode server -name "${NAME:-relay}" -listen "${LISTEN:-:7800}"
+    if [ -n "${NETWORK:-}" ]; then
+      set -- "$@" -network "$NETWORK"
+    fi
+    if [ -n "${SECRET:-}" ]; then
+      set -- "$@" -network-secret "$SECRET"
+    fi
+    exec /usr/local/bin/meshlink "$@"
     ;;
   client)
     if [ -z "${SERVER:-}" ]; then
@@ -19,6 +23,15 @@ case "${MODE:-server}" in
     fi
     if [ "${RELAY:-false}" = "true" ]; then
       set -- "$@" -relay
+    fi
+    if [ -n "${NETWORK:-}" ]; then
+      set -- "$@" -network "$NETWORK"
+    fi
+    if [ -n "${SECRET:-}" ]; then
+      set -- "$@" -network-secret "$SECRET"
+    fi
+    if [ -n "${ADVERTISE:-}" ]; then
+      set -- "$@" -advertise "$ADVERTISE"
     fi
     exec /usr/local/bin/meshlink "$@"
     ;;

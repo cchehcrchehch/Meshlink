@@ -21,6 +21,9 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
     public static final String EXTRA_NAME = "name";
     public static final String EXTRA_SERVERS = "servers";
     public static final String EXTRA_RELAY = "relay";
+    public static final String EXTRA_NETWORK = "network";
+    public static final String EXTRA_SECRET = "secret";
+    public static final String EXTRA_ADVERTISE = "advertise";
     public static final String EXTRA_STATUS = "status";
 
     private static final String CHANNEL_ID = "meshlink";
@@ -46,9 +49,16 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
         String name = intent != null ? intent.getStringExtra(EXTRA_NAME) : null;
         String servers = intent != null ? intent.getStringExtra(EXTRA_SERVERS) : null;
         boolean relay = intent != null && intent.getBooleanExtra(EXTRA_RELAY, false);
+        String network = intent != null ? intent.getStringExtra(EXTRA_NETWORK) : null;
+        String secret = intent != null ? intent.getStringExtra(EXTRA_SECRET) : null;
+        String advertise = intent != null ? intent.getStringExtra(EXTRA_ADVERTISE) : null;
         final String config = "{\"name\":\"" + jsonEscape(name)
                 + "\",\"servers\":\"" + jsonEscape(servers)
-                + "\",\"relay\":" + relay + "}";
+                + "\",\"relay\":" + relay
+                + ",\"network_name\":\"" + jsonEscape(network)
+                + "\",\"network_secret\":\"" + jsonEscape(secret)
+                + "\",\"advertise\":" + jsonArray(advertise)
+                + "}";
 
         worker = new Thread(() -> {
             broadcast(ACTION_STATUS, "连接中…");
@@ -64,7 +74,7 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
     }
 
     @Override
-    public long establish(String vip4, String vip6) {
+    public long establish(String vip4, String vip6, String routes) {
         Builder builder = new Builder();
         builder.setSession("Meshlink");
         builder.addAddress(vip4, 24);
@@ -73,6 +83,19 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
         }
         builder.addRoute("10.42.0.0", 24);
         builder.addRoute("fd42::", 64);
+        if (routes != null) {
+            for (String cidr : routes.split(",")) {
+                cidr = cidr.trim();
+                String[] parts = cidr.split("/");
+                if (parts.length != 2) {
+                    continue;
+                }
+                try {
+                    builder.addRoute(parts[0], Integer.parseInt(parts[1]));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
         builder.setMtu(1400);
 
         ParcelFileDescriptor pfd = builder.establish();
@@ -181,5 +204,26 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
             }
         }
         return sb.toString();
+    }
+
+    // jsonArray 把逗号分隔的子网转换为 JSON 字符串数组。
+    private static String jsonArray(String csv) {
+        if (csv == null || csv.trim().isEmpty()) {
+            return "[]";
+        }
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (String item : csv.split(",")) {
+            item = item.trim();
+            if (item.isEmpty()) {
+                continue;
+            }
+            if (!first) {
+                sb.append(',');
+            }
+            sb.append('"').append(jsonEscape(item)).append('"');
+            first = false;
+        }
+        return sb.append(']').toString();
     }
 }

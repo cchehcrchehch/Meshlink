@@ -85,6 +85,20 @@ func FromFD(fd int) (*Device, error) {
 	return &Device{f: f, name: "vpn"}, nil
 }
 
+// AddRoute 把子网路由指向本接口，已存在时视为成功。
+func (d *Device) AddRoute(cidr string) error {
+	cmd := exec.Command("ip", "route", "add", cidr, "dev", d.name)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if strings.Contains(msg, "File exists") {
+			return nil
+		}
+		return fmt.Errorf("ip route add %s: %v (%s)", cidr, err, msg)
+	}
+	return nil
+}
+
 // Configure 通过 iproute2 为接口配置 IPv4、IPv6 地址与 MTU 并启用。v6 可为空。
 func (d *Device) Configure(v4, v6 string, mtu int) error {
 	steps := [][]string{

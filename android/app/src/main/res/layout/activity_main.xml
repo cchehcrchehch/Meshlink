@@ -45,6 +45,51 @@
             android:layout_marginTop="8dp"
             android:text="允许本机作为中继节点" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="网络名（可留空）"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/network"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="home"
+            android:inputType="text"
+            android:maxLines="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="网络密钥（可留空）"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/secret"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="共享密钥"
+            android:inputType="textPassword"
+            android:maxLines="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="代理子网（可留空，逗号分隔）"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/advertise"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="192.168.1.0/24"
+            android:inputType="text"
+            android:maxLines="1" />
+
         <Button
             android:id="@+id/toggle"
             android:layout_width="match_parent"

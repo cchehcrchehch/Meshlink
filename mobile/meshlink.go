@@ -12,15 +12,19 @@ import (
 )
 
 // TunProvider 由 Android 端实现。Establish 返回 tun fd，失败返回负数。
+// routes 为其他节点代理暴露的子网，逗号分隔的 CIDR。
 type TunProvider interface {
-	Establish(vip4 string, vip6 string) int
+	Establish(vip4 string, vip6 string, routes string) int
 }
 
 // Config 是节点配置，以 JSON 字符串传入，避免 gomobile 结构体绑定限制。
 type Config struct {
-	Name    string `json:"name"`
-	Servers string `json:"servers"`
-	Relay   bool   `json:"relay"`
+	Name          string   `json:"name"`
+	Servers       string   `json:"servers"`
+	Relay         bool     `json:"relay"`
+	NetworkName   string   `json:"network_name"`
+	NetworkSecret string   `json:"network_secret"`
+	Advertise     []string `json:"advertise"`
 }
 
 var (
@@ -53,7 +57,14 @@ func Run(provider TunProvider, configJSON string) string {
 		mu.Unlock()
 	}()
 
-	c := client.New(cfg.Name, cfg.Servers, "", cfg.Relay)
+	c := client.New(client.Options{
+		Name:          cfg.Name,
+		Servers:       cfg.Servers,
+		Relay:         cfg.Relay,
+		NetworkName:   cfg.NetworkName,
+		NetworkSecret: cfg.NetworkSecret,
+		Advertise:     cfg.Advertise,
+	})
 	if err := c.RunWithProvider(ctx, provider); err != nil {
 		return err.Error()
 	}

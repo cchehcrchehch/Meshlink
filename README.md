@@ -154,13 +154,13 @@ Android 端由两部分组成：
 go install golang.org/x/mobile/cmd/gomobile@latest
 gomobile init
 mkdir -p android/app/libs
-gomobile bind -target=android/arm64,android/arm -androidapi 24 \
+gomobile bind -target=android/arm64,android/arm,android/amd64,android/386 -androidapi 24 \
   -o android/app/libs/meshlink.aar ./mobile
 
 cd android && gradle assembleDebug
 ```
 
-APK 输出在 `android/app/build/outputs/apk/debug/`。
+APK 输出在 `android/app/build/outputs/apk/debug/`。构建覆盖 ARM（`armeabi-v7a`、`arm64-v8a`）与 x86（`x86`、`x86_64`）四种 ABI。
 
 仓库内的 GitHub Actions 工作流 `.github/workflows/android.yml` 会在推送代码时自动完成上述步骤，打 `v*` 标签时还会把 APK 附加到对应 Release。需要注意：推送 `.github/workflows/` 下的文件要求 Token 具有 `workflow` 权限，或使用有写权限的部署密钥。
 

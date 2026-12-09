@@ -1,0 +1,7 @@
+/meshlink
+/meshlink.exe
+*.exe
+*.dll
+*.o
+*.test
+.DS_Store

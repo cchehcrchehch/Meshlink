@@ -1,0 +1,31 @@
+//go:build !linux && !windows
+
+// Package tun 在没有原生实现的平台上返回不支持，保证程序仍可编译。
+package tun
+
+import "errors"
+
+// Device 是空实现，仅满足接口。
+type Device struct{}
+
+// Open 始终返回不支持。
+func Open(name string) (*Device, error) {
+	return nil, errors.New("当前平台暂不支持 TUN，请使用 Linux 或 Windows")
+}
+
+// Name 返回空名。
+func (d *Device) Name() string { return "" }
+
+// Read 恒返回错误。
+func (d *Device) Read(p []byte) (int, error) { return 0, errors.New("not supported") }
+
+// Write 恒返回错误。
+func (d *Device) Write(p []byte) (int, error) { return 0, errors.New("not supported") }
+
+// Close 无操作。
+func (d *Device) Close() error { return nil }
+
+// Configure 恒返回错误。
+func (d *Device) Configure(v4, v6 string, mtu int) error {
+	return errors.New("not supported")
+}

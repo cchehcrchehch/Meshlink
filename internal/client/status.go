@@ -69,6 +69,15 @@ func (c *Client) serveStatus(ctx context.Context) {
 	}
 }
 
+// StatusJSON 返回当前运行状态的 JSON 字符串，供宿主轮询展示。
+func (c *Client) StatusJSON() string {
+	data, err := json.Marshal(c.statusSnapshot())
+	if err != nil {
+		return "{}"
+	}
+	return string(data)
+}
+
 func (c *Client) statusSnapshot() statusPayload {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

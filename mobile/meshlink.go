@@ -28,8 +28,9 @@ type Config struct {
 }
 
 var (
-	mu     sync.Mutex
-	cancel context.CancelFunc
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	current *client.Client
 )
 
 // Run 启动组网节点，阻塞直到 Stop 或出错。返回空字符串表示正常退出。
@@ -65,10 +66,29 @@ func Run(provider TunProvider, configJSON string) string {
 		NetworkSecret: cfg.NetworkSecret,
 		Advertise:     cfg.Advertise,
 	})
+	mu.Lock()
+	current = c
+	mu.Unlock()
+	defer func() {
+		mu.Lock()
+		current = nil
+		mu.Unlock()
+	}()
 	if err := c.RunWithProvider(ctx, provider); err != nil {
 		return err.Error()
 	}
 	return ""
+}
+
+// Status 返回当前节点状态 JSON（未运行时为 {}），供 Android 界面轮询。
+func Status() string {
+	mu.Lock()
+	c := current
+	mu.Unlock()
+	if c == nil {
+		return "{}"
+	}
+	return c.StatusJSON()
 }
 
 // Stop 停止正在运行的节点。

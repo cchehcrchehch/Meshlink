@@ -166,6 +166,65 @@ APK 输出在 `android/app/build/outputs/apk/debug/`。构建覆盖 ARM（`armea
 
 Android 端最低支持 Android 7.0（API 24）。
 
+## 中转节点部署（systemd 安装包）
+
+Release 中的 `meshlink-relay-linux-<arch>-v0.1.0.tar.gz` 是完整安装包，内含二进制、systemd 服务、安装脚本和默认配置：
+
+```sh
+tar -xzf meshlink-relay-linux-amd64-v0.1.0.tar.gz -C /tmp/meshlink-relay
+cd /tmp/meshlink-relay
+sudo ./install.sh relay        # 信令服务器 + 中继，默认监听 :7800
+# 或安装为中继节点（需自行填写 /etc/meshlink/node.env 里的 SERVER）
+sudo ./install.sh node
+```
+
+安装后的目录布局：
+
+| 路径 | 内容 |
+| --- | --- |
+| `/usr/local/bin/meshlink` | 二进制 |
+| `/etc/meshlink/relay.env` | 服务器配置（`NAME`、`LISTEN`） |
+| `/etc/meshlink/node.env` | 节点配置（`NAME`、`SERVER`、`TUN`、`RELAY_ARG`） |
+| `/etc/systemd/system/meshlink-relay.service` | 中服务器服务 |
+| `/etc/systemd/system/meshlink-node.service` | 节点服务，已授予 `CAP_NET_ADMIN` 和 `/dev/net/tun` |
+
+常用命令：
+
+```sh
+systemctl status meshlink-relay
+journalctl -u meshlink-relay -f
+systemctl restart meshlink-relay
+```
+
+## Docker 部署
+
+镜像支持 `linux/amd64` 与 `linux/arm64`，包含 `iproute2`，服务器与节点两种模式共用同一镜像。
+
+```sh
+docker pull ghcr.io/cchehcrchehch/meshlink:latest
+
+# 中转服务器
+docker run -d --name meshlink-relay --restart unless-stopped \
+  -p 7800:7800/tcp -p 7800:7800/udp \
+  -e MODE=server -e NAME=relay -e LISTEN=:7800 \
+  ghcr.io/cchehcrchehch/meshlink:latest
+
+# 可中继的节点（需要 TUN 与网络管理权限）
+docker run -d --name meshlink-node --restart unless-stopped \
+  --cap-add NET_ADMIN --device /dev/net/tun \
+  -e MODE=client -e NAME=gateway -e SERVER=relay.example.com:7800 -e RELAY=true \
+  ghcr.io/cchehcrchehch/meshlink:latest
+```
+
+也可以直接用 `docker-compose.yml`：
+
+```sh
+docker compose up -d            # 仅启动中转服务器
+docker compose --profile node up -d   # 同时启动示例节点
+```
+
+环境变量：`MODE`（server/client）、`NAME`、`LISTEN`（server）、`SERVER`（client）、`TUN`、`RELAY`（true/false）。
+
 ## 已知限制
 
 - 数据面（打洞、中继、加密收发）尚未在真实设备上做端到端联调，目前验证覆盖编译、单元测试与信令注册流程

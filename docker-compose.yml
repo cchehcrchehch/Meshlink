@@ -1,0 +1,31 @@
+services:
+  relay:
+    image: ghcr.io/cchehcrchehch/meshlink:latest
+    container_name: meshlink-relay
+    restart: unless-stopped
+    environment:
+      MODE: server
+      NAME: relay
+      LISTEN: ":7800"
+    ports:
+      - "7800:7800/tcp"
+      - "7800:7800/udp"
+
+  # 可作为中继的节点示例；需要 TUN 设备与管理权限
+  node:
+    image: ghcr.io/cchehcrchehch/meshlink:latest
+    container_name: meshlink-node
+    restart: unless-stopped
+    profiles: ["node"]
+    environment:
+      MODE: client
+      NAME: gateway
+      SERVER: relay.example.com:7800
+      TUN: ml0
+      RELAY: "true"
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    sysctls:
+      net.ipv4.ip_forward: "1"

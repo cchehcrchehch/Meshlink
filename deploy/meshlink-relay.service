@@ -1,0 +1,15 @@
+[Unit]
+Description=Meshlink Relay Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/meshlink/relay.env
+ExecStart=/usr/local/bin/meshlink -mode server -name ${NAME} -listen ${LISTEN}
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

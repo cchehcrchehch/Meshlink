@@ -99,6 +99,19 @@ func (d *Device) AddRoute(cidr string) error {
 	return nil
 }
 
+// RemoveRoute 删除本接口上的子网路由，不存在时忽略错误。
+func (d *Device) RemoveRoute(cidr string) error {
+	out, err := exec.Command("ip", "route", "del", cidr, "dev", d.name).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if strings.Contains(msg, "No such process") || strings.Contains(msg, "No such file") {
+			return nil
+		}
+		return fmt.Errorf("ip route del %s: %v (%s)", cidr, err, msg)
+	}
+	return nil
+}
+
 // Configure 通过 iproute2 为接口配置 IPv4、IPv6 地址与 MTU 并启用。v6 可为空。
 func (d *Device) Configure(v4, v6 string, mtu int) error {
 	steps := [][]string{

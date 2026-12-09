@@ -50,6 +50,13 @@ type Client struct {
 	networkName   string
 	networkSecret string
 	advertise     []string
+	statusAddr    string
+
+	startedAt   time.Time
+	bytesUp     uint64
+	bytesDown   uint64
+	packetsUp   uint64
+	packetsDown uint64
 
 	kp        *secure.KeyPair
 	selfID    uint64
@@ -76,6 +83,7 @@ type Options struct {
 	NetworkName   string
 	NetworkSecret string
 	Advertise     []string
+	StatusAddr    string
 }
 
 // New 创建客户端。Servers 是逗号分隔的多个信令入口（可为域名）；
@@ -105,6 +113,7 @@ func New(opts Options) *Client {
 		networkName:   opts.NetworkName,
 		networkSecret: opts.NetworkSecret,
 		advertise:     adv,
+		statusAddr:    opts.StatusAddr,
 		peers:         map[uint64]*peerState{},
 		routesAdded:   map[string]bool{},
 	}
@@ -183,12 +192,18 @@ func (c *Client) serve(ctx context.Context, dev *tun.Device) error {
 
 	log.Printf("节点 %q 已上线: id=%x vip=%s vip6=%s tun=%s", c.name, c.selfID, c.selfVIP, c.selfVIP6, dev.Name())
 
+	c.startedAt = time.Now()
+	if c.statusAddr != "" {
+		go c.serveStatus(ctx)
+	}
+
 	go c.signalMaintain(ctx)
 	go c.tunLoop()
 	go c.udpLoop()
 	go c.probeLoop(ctx)
 
 	<-ctx.Done()
+	c.removeTunRoutes()
 	return nil
 }
 
@@ -442,6 +457,26 @@ func (c *Client) syncTunRoutes() {
 	}
 }
 
+// removeTunRoutes 退出时清理本进程添加的子网路由。
+func (c *Client) removeTunRoutes() {
+	if c.tun == nil {
+		return
+	}
+	c.mu.Lock()
+	list := make([]string, 0, len(c.routesAdded))
+	for cidr := range c.routesAdded {
+		list = append(list, cidr)
+	}
+	c.routesAdded = map[string]bool{}
+	c.mu.Unlock()
+
+	for _, cidr := range list {
+		if err := c.tun.RemoveRoute(cidr); err != nil {
+			log.Printf("清理路由 %s 失败: %v", cidr, err)
+		}
+	}
+}
+
 // tunLoop 将虚拟网卡上的 IP 包加密发往对应节点。
 func (c *Client) tunLoop() {
 	buf := make([]byte, defaultMTU+64)
@@ -507,6 +542,7 @@ func (c *Client) forwardPacket(pkt []byte) {
 	}
 	f := proto.Frame{Type: proto.TypeData, TTL: proto.MaxTTL, Src: c.selfID, Dst: peerID, Nonce: nonce, Payload: sess.Seal(nonce[:], pkt)}
 	c.udp.WriteToUDP(f.Encode(), dstAddr)
+	c.countUp(len(pkt))
 }
 
 // selectPath 按“直连 > 中继节点 > 服务器”的优先级选择下一跳。
@@ -597,6 +633,7 @@ func (c *Client) onData(f *proto.Frame) {
 		return
 	}
 	c.tun.Write(pt)
+	c.countDown(len(pt))
 }
 
 // relayFrame 以中继身份转发不属于本节点的帧，不触碰加密负载。

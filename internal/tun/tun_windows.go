@@ -147,6 +147,23 @@ func (d *Device) AddRoute(cidr string) error {
 	return nil
 }
 
+// RemoveRoute 删除 Wintun 适配器上的子网路由。
+func (d *Device) RemoveRoute(cidr string) error {
+	family := "ipv4"
+	if strings.Contains(cidr, ":") {
+		family = "ipv6"
+	}
+	out, err := exec.Command("netsh", "interface", family, "delete", "route", cidr, d.name).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if strings.Contains(msg, "not found") || strings.Contains(msg, "找不到") {
+			return nil
+		}
+		return fmt.Errorf("netsh delete route %s: %v (%s)", cidr, err, msg)
+	}
+	return nil
+}
+
 // Configure 通过 netsh 配置地址、MTU 并启用接口。
 func (d *Device) Configure(v4, v6 string, mtu int) error {
 	steps := [][]string{

@@ -27,6 +27,7 @@ type fileConfig struct {
 	NetworkName   string   `json:"network_name"`
 	NetworkSecret string   `json:"network_secret"`
 	Advertise     []string `json:"advertise"`
+	StatusAddr    string   `json:"status_addr"`
 }
 
 func main() {
@@ -40,6 +41,7 @@ func main() {
 		network = flag.String("network", "", "网络名，服务器与所有节点需一致")
 		secret  = flag.String("network-secret", "", "网络共享密钥，用于节点认证")
 		adv     = flag.String("advertise", "", "client 模式: 代理暴露的子网，逗号分隔，如 192.168.1.0/24")
+		status  = flag.String("status", "", "client 模式: 只读状态接口监听地址，如 127.0.0.1:9090，留空关闭")
 		cfgPath = flag.String("config", "", "配置文件路径（JSON），命令行参数优先")
 	)
 	flag.Parse()
@@ -78,6 +80,7 @@ func main() {
 	networkVal := pick("network", network, cfg.NetworkName)
 	secretVal := pick("network-secret", secret, cfg.NetworkSecret)
 	advVal := pick("advertise", adv, strings.Join(cfg.Advertise, ","))
+	statusVal := pick("status", status, cfg.StatusAddr)
 	relayVal := *relay || cfg.Relay
 
 	if nameVal == "" {
@@ -107,6 +110,7 @@ func main() {
 			NetworkName:   networkVal,
 			NetworkSecret: secretVal,
 			Advertise:     strings.Split(advVal, ","),
+			StatusAddr:    statusVal,
 		}
 		if err := client.New(opts).Run(ctx); err != nil {
 			log.Fatalf("节点退出: %v", err)

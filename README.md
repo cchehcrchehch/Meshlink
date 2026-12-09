@@ -112,6 +112,7 @@ sudo ./meshlink -mode client \
 | `-network` | 网络名，服务器与所有节点需一致；留空表示开放 |
 | `-network-secret` | 网络共享密钥，服务器以此为每个节点校验 HMAC |
 | `-advertise` | client 模式：代理暴露的子网，逗号分隔的 CIDR |
+| `-status` | client 模式：只读状态接口监听地址，留空关闭 |
 | `-config` | 配置文件路径（JSON），命令行显式参数优先 |
 
 ### 5. 网络隔离与认证
@@ -278,6 +279,22 @@ docker compose --profile node up -d   # 同时启动示例节点
 ```
 
 环境变量：`MODE`（server/client）、`NAME`、`LISTEN`（server）、`SERVER`（client）、`TUN`、`RELAY`（true/false）。
+
+## 运行监控
+
+节点可选开启只读状态接口，供脚本或外部监控读取（不启动任何界面）：
+
+```sh
+./meshlink -mode client -name office -server relay.example.com:7800 -status 127.0.0.1:9090
+curl http://127.0.0.1:9090/status
+```
+
+返回字段：
+
+- `self`：节点名、虚拟 IP、TUN 名、运行时长、上下行字节数与包数
+- `peers`：成员名、虚拟 IP、当前路径（`direct` / `relay:节点名` / `server`）、RTT 毫秒、代理子网
+
+节点退出时会自动清理本进程添加的子网路由，避免残留影响宿主机路由表。
 
 ## 已知限制
 

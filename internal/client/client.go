@@ -89,10 +89,17 @@ type Options struct {
 // New 创建客户端。Servers 是逗号分隔的多个信令入口（可为域名）；
 // Advertise 是本节点代理暴露的子网列表。
 func New(opts Options) *Client {
-	list := strings.Split(opts.Servers, ",")
-	sanitized := list[:0]
-	for _, s := range list {
-		if s = strings.TrimSpace(s); s != "" {
+	// 支持 EasyTier 风格的地址写法：tcp://host:port，多个地址用逗号或空格分隔。
+	fields := strings.FieldsFunc(opts.Servers, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n'
+	})
+	sanitized := make([]string, 0, len(fields))
+	for _, s := range fields {
+		s = strings.TrimSpace(s)
+		for _, prefix := range []string{"tcp://", "udp://", "ws://", "wss://", "quic://", "wg://"} {
+			s = strings.TrimPrefix(s, prefix)
+		}
+		if s != "" {
 			sanitized = append(sanitized, s)
 		}
 	}

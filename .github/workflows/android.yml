@@ -2,6 +2,11 @@ name: Android
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号，例如 v0.1.1（留空则用当前标签或 v0.1.0）'
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
@@ -22,6 +27,7 @@ jobs:
     permissions:
       contents: write
     env:
+      VERSION: ${{ github.event.inputs.version || github.ref_name || 'v0.1.0' }}
       ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view v0.1.0 > /dev/null 2>&1 || \
-            gh release create v0.1.0 --title "Meshlink v0.1.0" --target "$GITHUB_SHA"
+          gh release view "$VERSION" > /dev/null 2>&1 || \
+            gh release create "$VERSION" --title "Meshlink $VERSION" --target "$GITHUB_SHA"
           cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/meshlink-android.apk
-          gh release upload v0.1.0 android/app/build/outputs/apk/debug/meshlink-android.apk --clobber
+          gh release upload "$VERSION" android/app/build/outputs/apk/debug/meshlink-android.apk --clobber

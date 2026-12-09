@@ -4,6 +4,7 @@
 package tun
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -71,6 +72,18 @@ func (d *Device) Write(p []byte) (int, error) { return d.f.Write(p) }
 
 // Close 关闭设备。
 func (d *Device) Close() error { return d.f.Close() }
+
+// FromFD 接管一个已存在的 tun 文件描述符（Android VpnService 提供），不做接口配置。
+func FromFD(fd int) (*Device, error) {
+	if fd < 0 {
+		return nil, errors.New("无效的 tun fd")
+	}
+	f := os.NewFile(uintptr(fd), "tun")
+	if f == nil {
+		return nil, errors.New("无法接管 tun fd")
+	}
+	return &Device{f: f, name: "vpn"}, nil
+}
 
 // Configure 通过 iproute2 为接口配置 IPv4、IPv6 地址与 MTU 并启用。v6 可为空。
 func (d *Device) Configure(v4, v6 string, mtu int) error {

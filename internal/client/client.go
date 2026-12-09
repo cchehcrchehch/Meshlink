@@ -95,7 +95,47 @@ func (c *Client) Run(ctx context.Context) error {
 	if err := c.configureTun(); err != nil {
 		return fmt.Errorf("配置 TUN: %w", err)
 	}
+	return c.serve(ctx, dev)
+}
 
+// TunProvider 由宿主（如 Android VpnService）实现，在拿到分配的虚拟地址后建立 TUN 并返回 fd。
+type TunProvider interface {
+	Establish(vip4 string, vip6 string) int
+}
+
+// RunWithProvider 先注册取得虚拟地址，再交由宿主建立 VPN，接管其 tun fd 运行。
+// 适用于系统代为配置网卡的平台（Android）。
+func (c *Client) RunWithProvider(ctx context.Context, p TunProvider) error {
+	kp, err := secure.GenerateKeyPair()
+	if err != nil {
+		return err
+	}
+	c.kp = kp
+
+	if err := c.registerSession(); err != nil {
+		return err
+	}
+	defer c.closeSignal()
+
+	vip6 := ""
+	if c.selfVIP6 != nil {
+		vip6 = c.selfVIP6.String()
+	}
+	fd := p.Establish(c.selfVIP.String(), vip6)
+	if fd < 0 {
+		return errors.New("宿主未能建立 VPN")
+	}
+	dev, err := tun.FromFD(fd)
+	if err != nil {
+		return fmt.Errorf("接管 TUN: %w", err)
+	}
+	defer dev.Close()
+	c.tun = dev
+	return c.serve(ctx, dev)
+}
+
+// serve 启动数据面循环，阻塞到 ctx 取消。dev 已经由调用方打开并配置。
+func (c *Client) serve(ctx context.Context, dev *tun.Device) error {
 	udp, err := net.ListenUDP("udp", &net.UDPAddr{})
 	if err != nil {
 		return err

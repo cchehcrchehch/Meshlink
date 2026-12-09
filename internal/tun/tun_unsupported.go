@@ -13,6 +13,11 @@ func Open(name string) (*Device, error) {
 	return nil, errors.New("当前平台暂不支持 TUN，请使用 Linux 或 Windows")
 }
 
+// FromFD 在不支持的平台恒返回错误。
+func FromFD(fd int) (*Device, error) {
+	return nil, errors.New("当前平台不支持从 fd 接管 TUN")
+}
+
 // Name 返回空名。
 func (d *Device) Name() string { return "" }
 

@@ -6,3 +6,9 @@
 *.test
 .DS_Store
 /dist/
+/android/.gradle/
+/android/.idea/
+/android/local.properties
+/android/build/
+/android/app/build/
+/android/app/libs/*.aar

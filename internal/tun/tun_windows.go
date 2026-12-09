@@ -44,6 +44,11 @@ type Device struct {
 	event   uintptr
 }
 
+// FromFD 在 Windows 上不支持，仅用于满足跨平台接口一致性。
+func FromFD(fd int) (*Device, error) {
+	return nil, errors.New("Windows 不支持从 fd 接管 TUN")
+}
+
 // Open 创建（或附着同名）Wintun 适配器并启动会话。需要管理员权限。
 func Open(name string) (*Device, error) {
 	if err := procCreateAdapter.Find(); err != nil {

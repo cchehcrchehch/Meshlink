@@ -49,7 +49,7 @@ jobs:
         run: |
           gomobile init
           mkdir -p android/app/libs
-          gomobile bind -target=android/arm64,android/arm -androidapi 24 \
+          gomobile bind -target=android/arm64,android/arm,android/amd64,android/386 -androidapi 24 \
             -o android/app/libs/meshlink.aar ./mobile
 
       - uses: gradle/actions/setup-gradle@v4

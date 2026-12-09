@@ -64,7 +64,7 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
     }
 
     @Override
-    public int establish(String vip4, String vip6) {
+    public long establish(String vip4, String vip6) {
         Builder builder = new Builder();
         builder.setSession("Meshlink");
         builder.addAddress(vip4, 24);

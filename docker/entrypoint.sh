@@ -33,6 +33,15 @@ case "${MODE:-server}" in
     if [ -n "${ADVERTISE:-}" ]; then
       set -- "$@" -advertise "$ADVERTISE"
     fi
+    if [ -n "${UI_ADDR:-}" ]; then
+      set -- "$@" -ui "$UI_ADDR"
+    fi
+    if [ "${CHAT:-true}" = "false" ]; then
+      set -- "$@" -chat=false
+    fi
+    if [ -n "${SHARE_DIR:-}" ]; then
+      set -- "$@" -share "$SHARE_DIR"
+    fi
     exec /usr/local/bin/meshlink "$@"
     ;;
   *)

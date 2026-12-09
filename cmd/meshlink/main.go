@@ -27,6 +27,9 @@ type fileConfig struct {
 	NetworkName   string   `json:"network_name"`
 	NetworkSecret string   `json:"network_secret"`
 	Advertise     []string `json:"advertise"`
+	UIAddr        string   `json:"ui_addr"`
+	Chat          bool     `json:"chat"`
+	ShareDir      string   `json:"share_dir"`
 }
 
 func main() {
@@ -40,6 +43,9 @@ func main() {
 		network = flag.String("network", "", "网络名，服务器与所有节点需一致")
 		secret  = flag.String("network-secret", "", "网络共享密钥，用于节点认证")
 		adv     = flag.String("advertise", "", "client 模式: 代理暴露的子网，逗号分隔，如 192.168.1.0/24")
+		uiAddr  = flag.String("ui", "127.0.0.1:7801", "client 模式: 本地 Web 控制台地址，留空则关闭")
+		chat    = flag.Bool("chat", true, "client 模式: 启用虚拟网段聊天室（监听虚拟IP:7802）")
+		share   = flag.String("share", "", "client 模式: 通过虚拟网段共享的目录（监听虚拟IP:7803）")
 		cfgPath = flag.String("config", "", "配置文件路径（JSON），命令行参数优先")
 	)
 	flag.Parse()
@@ -78,6 +84,9 @@ func main() {
 	networkVal := pick("network", network, cfg.NetworkName)
 	secretVal := pick("network-secret", secret, cfg.NetworkSecret)
 	advVal := pick("advertise", adv, strings.Join(cfg.Advertise, ","))
+	uiVal := pick("ui", uiAddr, cfg.UIAddr)
+	shareVal := pick("share", share, cfg.ShareDir)
+	chatVal := *chat || cfg.Chat
 	relayVal := *relay || cfg.Relay
 
 	if nameVal == "" {
@@ -107,6 +116,9 @@ func main() {
 			NetworkName:   networkVal,
 			NetworkSecret: secretVal,
 			Advertise:     strings.Split(advVal, ","),
+			UIAddr:        uiVal,
+			Chat:          chatVal,
+			ShareDir:      shareVal,
 		}
 		if err := client.New(opts).Run(ctx); err != nil {
 			log.Fatalf("节点退出: %v", err)

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meshlink 控制台</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", "PingFang SC", sans-serif; background: #0f172a; color: #e2e8f0; }
+  header { padding: 16px 20px; background: #111c33; border-bottom: 1px solid #1e2b45; }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  .sub { color: #7d8ca8; font-size: 13px; margin-top: 4px; }
+  .tabs { display: flex; gap: 4px; padding: 12px 20px 0; }
+  .tabs button { background: none; border: none; color: #93a4c3; padding: 8px 14px; cursor: pointer; font-size: 14px; border-radius: 8px 8px 0 0; }
+  .tabs button.active { background: #16213a; color: #fff; }
+  main { padding: 16px 20px 40px; }
+  section { display: none; }
+  section.active { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #1e2b45; }
+  th { color: #7d8ca8; font-weight: 500; }
+  .pill { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #1e2b45; }
+  .pill.direct { background: #14532d; color: #86efac; }
+  .pill.relay { background: #3f2d09; color: #fcd34d; }
+  .card { background: #16213a; border: 1px solid #1e2b45; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  #chatlog { height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .msg { background: #1b2743; padding: 8px 10px; border-radius: 8px; max-width: 80%; }
+  .msg .from { color: #7dd3fc; font-size: 12px; }
+  .msg .time { color: #64748b; font-size: 11px; margin-left: 6px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  input, button { font: inherit; }
+  input[type=text] { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #24324f; background: #0f172a; color: inherit; }
+  button.primary { padding: 10px 16px; border-radius: 8px; border: none; background: #2563eb; color: #fff; cursor: pointer; }
+  ul.files { list-style: none; padding: 0; margin: 0; }
+  ul.files li { padding: 8px 0; border-bottom: 1px solid #1e2b45; display: flex; justify-content: space-between; align-items: center; }
+  a { color: #7dd3fc; text-decoration: none; }
+  .muted { color: #64748b; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Meshlink 控制台</h1>
+  <div class="sub" id="selfline">连接中…</div>
+</header>
+<div class="tabs">
+  <button data-tab="peers" class="active">成员</button>
+  <button data-tab="chat">聊天室</button>
+  <button data-tab="files">文件共享</button>
+</div>
+<main>
+  <section id="peers" class="active">
+    <div class="card"><table>
+      <thead><tr><th>名称</th><th>虚拟 IP</th><th>路径</th><th>延迟</th><th>代理子网</th></tr></thead>
+      <tbody id="peerbody"><tr><td colspan="5" class="muted">暂无其他成员</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section id="chat">
+    <div class="card"><div id="chatlog"></div>
+      <div class="row">
+        <input id="chatinput" type="text" placeholder="输入消息，回车发送">
+        <button class="primary" id="chatsend">发送</button>
+      </div>
+      <div class="muted" style="margin-top:8px">消息通过虚拟网段点对点转发，不经过服务器。</div>
+    </div>
+  </section>
+
+  <section id="files">
+    <div class="card">
+      <div class="row">
+        <input id="filepath" type="text" placeholder="目录（留空为根目录）">
+        <button class="primary" id="fileload">刷新</button>
+      </div>
+      <ul class="files" id="filelist" style="margin-top:12px"><li class="muted">未设置共享目录</li></ul>
+      <div class="muted" style="margin-top:8px">共享目录通过虚拟网段提供下载，地址为 本机虚拟IP:7803。</div>
+    </div>
+  </section>
+</main>
+<script>
+const state = { self: null, chat: [], sent: new Set() };
+let tab = 'peers';
+
+document.querySelectorAll('.tabs button').forEach(btn => {
+  btn.onclick = () => {
+    tab = btn.dataset.tab;
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('main section').forEach(s => s.classList.toggle('active', s.id === tab));
+    if (tab === 'files') loadFiles();
+  };
+});
+
+async function refreshStatus() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    state.self = data.self;
+    document.getElementById('selfline').textContent =
+      `${data.self.name} · 虚拟 IP ${data.self.vip}${data.self.vip6 ? ' / ' + data.self.vip6 : ''} · ${data.self.tun}`;
+    const body = document.getElementById('peerbody');
+    if (!data.peers || data.peers.length === 0) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">暂无其他成员</td></tr>';
+      return;
+    }
+    body.innerHTML = data.peers.map(p => {
+      const cls = p.path === 'direct' ? 'direct' : (p.path.startsWith('relay') ? 'relay' : '');
+      const rtt = p.rtt_ms > 0 ? p.rtt_ms + ' ms' : '-';
+      const routes = (p.routes || []).join(', ') || '-';
+      return `<tr><td>${esc(p.name)}</td><td>${esc(p.vip)}${p.vip6 ? '<br><span class="muted">' + esc(p.vip6) + '</span>' : ''}</td>
+        <td><span class="pill ${cls}">${esc(p.path)}</span></td><td>${rtt}</td><td>${esc(routes)}</td></tr>`;
+    }).join('');
+  } catch (e) {
+    document.getElementById('selfline').textContent = '控制台连接中断';
+  }
+}
+
+async function refreshChat() {
+  try {
+    const res = await fetch('/api/chat');
+    state.chat = await res.json();
+    const log = document.getElementById('chatlog');
+    const nearBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
+    log.innerHTML = state.chat.map(m => {
+      const t = new Date(m.time * 1000).toLocaleTimeString();
+      return `<div class="msg"><div class="from">${esc(m.from)}<span class="time">${t}</span></div>${esc(m.text)}</div>`;
+    }).join('') || '<div class="muted">还没有消息</div>';
+    if (nearBottom) log.scrollTop = log.scrollHeight;
+  } catch (e) {}
+}
+
+async function sendChat() {
+  const input = document.getElementById('chatinput');
+  const text = input.value.trim();
+  if (!text || !state.self) return;
+  input.value = '';
+  await fetch('/api/chat/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: state.self.name, text })
+  });
+  refreshChat();
+}
+
+async function loadFiles() {
+  const path = document.getElementById('filepath').value.trim();
+  const list = document.getElementById('filelist');
+  try {
+    const res = await fetch('/api/files?path=' + encodeURIComponent(path));
+    if (!res.ok) { list.innerHTML = '<li class="muted">无法读取目录</li>'; return; }
+    const items = await res.json();
+    if (!items.length) { list.innerHTML = '<li class="muted">目录为空</li>'; return; }
+    list.innerHTML = items.map(f => {
+      const size = f.dir ? '' : human(f.size);
+      const name = f.dir ? '📁 ' + esc(f.name) : '📄 <a href="' + f.url + '">' + esc(f.name) + '</a>';
+      return `<li><span>${name}</span><span class="muted">${size}</span></li>`;
+    }).join('');
+  } catch (e) {
+    list.innerHTML = '<li class="muted">无法读取目录</li>';
+  }
+}
+
+function human(n) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return n.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+document.getElementById('chatsend').onclick = sendChat;
+document.getElementById('chatinput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+document.getElementById('fileload').onclick = loadFiles;
+
+refreshStatus(); refreshChat();
+setInterval(refreshStatus, 2000);
+setInterval(refreshChat, 2000);
+</script>
+</body>
+</html>

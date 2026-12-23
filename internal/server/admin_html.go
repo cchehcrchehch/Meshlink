@@ -22,7 +22,7 @@ th{color:#94a3b8;font-weight:600}tr:last-child td{border-bottom:none}
 button.danger{background:#b91c1c;color:#fff;border:none;padding:5px 10px;border-radius:6px;cursor:pointer}
 button.sec{background:#334155;color:#e2e8f0;border:none;padding:6px 12px;border-radius:8px;cursor:pointer}
 input{padding:9px 12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;width:100%;margin:6px 0}
-#login{padding:40px 20px;text-align:center}.hidden{display:none}
+#login{padding:40px 20px;text-align:center}.hidden{display:none}.pwd-wrap{position:relative}.pwd-wrap input{padding-right:38px}.pwd-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:4px 6px;border-radius:6px}.pwd-eye:hover{color:#e2e8f0;background:rgba(255,255,255,.08)}
 .head-actions{display:flex;gap:6px;flex-wrap:wrap}
 </style></head><body><div class="wrap">
 <header><div><h1 data-i18n="title">Meshlink 管理面板</h1><div class="muted" id="sub">-</div></div>
@@ -30,10 +30,10 @@ input{padding:9px 12px;border-radius:8px;border:1px solid #334155;background:#0f
 <div id="setup" class="hidden"><div class="card" style="max-width:400px;margin:0 auto"><h3 data-i18n="setupTitle">注册管理员账号 · 输入一次性登录密钥</h3>
 <input id="setupKey" type="text" data-i18n-ph="phKey" placeholder="一次性登录密钥">
 <input id="setupUser" type="text" data-i18n-ph="phUser" placeholder="管理员用户名" value="admin">
-<input id="setupPass" type="password" data-i18n-ph="phPass" placeholder="管理员密码（至少 6 位）">
-<input id="setupPass2" type="password" data-i18n-ph="phPass2" placeholder="确认密码">
+<div class="pwd-wrap"><input id="setupPass" type="password" data-i18n-ph="phPass" placeholder="管理员密码（至少 6 位）"><button type="button" class="pwd-eye" onclick="togglePwd('setupPass')" title="显示/隐藏密码">👁</button></div>
+<div class="pwd-wrap"><input id="setupPass2" type="password" data-i18n-ph="phPass2" placeholder="确认密码"><button type="button" class="pwd-eye" onclick="togglePwd('setupPass2')" title="显示/隐藏密码">👁</button></div>
 <button class="sec" onclick="doSetup()" data-i18n="setupBtn">完成注册</button><div class="muted" id="setupMsg" style="margin-top:8px"></div></div></div>
-<div id="login" class="hidden"><div class="card" style="max-width:360px;margin:0 auto"><h3 data-i18n="loginTitle">管理员登录</h3><input id="username" type="text" data-i18n-ph="phUserLogin" placeholder="用户名" value="admin"><input id="password" type="password" data-i18n-ph="phPassLogin" placeholder="密码"><button class="sec" onclick="login()" data-i18n="loginBtn">登录</button><div class="muted" id="loginMsg" style="margin-top:8px"></div></div></div>
+<div id="login" class="hidden"><div class="card" style="max-width:360px;margin:0 auto"><h3 data-i18n="loginTitle">管理员登录</h3><input id="username" type="text" data-i18n-ph="phUserLogin" placeholder="用户名" value="admin"><div class="pwd-wrap"><input id="password" type="password" data-i18n-ph="phPassLogin" placeholder="密码"><button type="button" class="pwd-eye" onclick="togglePwd('password')" title="显示/隐藏密码">👁</button></div><button class="sec" onclick="login()" data-i18n="loginBtn">登录</button><div class="muted" id="loginMsg" style="margin-top:8px"></div></div></div>
 <div id="app" class="hidden">
 <div class="cards" id="stats"></div>
 <div class="tabs"><button id="tab-nodes" class="on" onclick="showTab('nodes')" data-i18n="devices">设备</button><button id="tab-nets" onclick="showTab('nets')" data-i18n="networks">网络</button><button id="tab-account" onclick="showPanel('account')" data-i18n="account">账号设置</button></div>
@@ -41,10 +41,10 @@ input{padding:9px 12px;border-radius:8px;border:1px solid #334155;background:#0f
 <div id="panel-nets" class="hidden"><table><thead><tr><th data-i18n="nName">网络名</th><th data-i18n="nNodes">设备数</th><th data-i18n="nOnline">在线</th></tr></thead><tbody id="nets"></tbody></table></div>
 <div id="panel-account" class="hidden"><div class="card" style="max-width:460px">
 <h3 data-i18n="account">账号设置</h3>
-<label class="muted" data-i18n="oldPwd">当前密码</label><input id="oldPass" type="password" autocomplete="current-password">
+<label class="muted" data-i18n="oldPwd">当前密码</label><div class="pwd-wrap"><input id="oldPass" type="password" autocomplete="current-password"><button type="button" class="pwd-eye" onclick="togglePwd('oldPass')">👁</button></div>
 <label class="muted" data-i18n="newUser">新用户名（留空则不修改）</label><input id="newUser" type="text" autocomplete="username">
-<label class="muted" data-i18n="newPwd">新密码（留空则不修改）</label><input id="newPass" type="password" autocomplete="new-password">
-<label class="muted" data-i18n="newPwd2">确认新密码</label><input id="newPass2" type="password" autocomplete="new-password">
+<label class="muted" data-i18n="newPwd">新密码（留空则不修改）</label><div class="pwd-wrap"><input id="newPass" type="password" autocomplete="new-password"><button type="button" class="pwd-eye" onclick="togglePwd('newPass')">👁</button></div>
+<label class="muted" data-i18n="newPwd2">确认新密码</label><div class="pwd-wrap"><input id="newPass2" type="password" autocomplete="new-password"><button type="button" class="pwd-eye" onclick="togglePwd('newPass2')">👁</button></div>
 <button class="sec" onclick="saveAccount()" data-i18n="save">保存</button>
 <div class="muted" id="acctMsg" style="margin-top:8px"></div>
 </div></div>
@@ -54,6 +54,7 @@ let lang=localStorage.getItem('ml_admin_lang')||'zh'; let tab='nodes';
 const I18N={
 zh:{title:'Meshlink 管理面板',account:'账号设置',refresh:'刷新',loginTitle:'管理员登录',loginBtn:'登录',devices:'设备',networks:'网络',cName:'节点名称',cVip:'虚拟 IP',cStatus:'状态',cRelay:'中继',cRoutes:'子网路由',cEndpoint:'公网地址',cSeen:'最近活跃',nName:'网络名',nNodes:'设备数',nOnline:'在线',oldPwd:'当前密码',newUser:'新用户名（留空则不修改）',newPwd:'新密码（留空则不修改）',newPwd2:'确认新密码',save:'保存',setupTitle:'注册管理员账号 · 输入一次性登录密钥',setupBtn:'完成注册',phKey:'一次性登录密钥',phUser:'管理员用户名',phPass:'管理员密码（至少 6 位）',phPass2:'确认密码',phUserLogin:'用户名',phPassLogin:'密码',pwdMismatch:'两次密码不一致',setupFail:'注册失败',total:'设备总数',online:'在线设备',net:'当前网络',up:'运行时长',yes:'是',no:'否',on:'在线',off:'离线',none:'暂无设备',noneNet:'暂无网络',kick:'踢下线',ok:'保存成功',errPwd:'两次新密码不一致',bad:'用户名或密码错误'},
 en:{title:'Meshlink Admin',account:'Account',refresh:'Refresh',loginTitle:'Admin Login',loginBtn:'Login',devices:'Devices',networks:'Networks',cName:'Node Name',cVip:'Virtual IP',cStatus:'Status',cRelay:'Relay',cRoutes:'Routes',cEndpoint:'Endpoint',cSeen:'Last Seen',nName:'Network',nNodes:'Devices',nOnline:'Online',oldPwd:'Current Password',newUser:'New Username (blank = keep)',newPwd:'New Password (blank = keep)',newPwd2:'Confirm New Password',save:'Save',setupTitle:'Register Admin · Enter one-time setup key',setupBtn:'Complete Registration',phKey:'One-time setup key',phUser:'Admin username',phPass:'Admin password (min 6 chars)',phPass2:'Confirm password',phUserLogin:'Username',phPassLogin:'Password',pwdMismatch:'Passwords do not match',setupFail:'Registration failed',total:'Total Devices',online:'Online Devices',net:'Network',up:'Uptime',yes:'Yes',no:'No',on:'Online',off:'Offline',none:'No devices',noneNet:'No networks',kick:'Kick',ok:'Saved',errPwd:'Passwords do not match',bad:'Invalid username or password'}};
+function togglePwd(id){const el=document.getElementById(id);if(!el)return;el.type=el.type==='password'?'text':'password';}
 function t(k){return (I18N[lang]&&I18N[lang][k])||k;}
 function applyLang(){document.documentElement.lang=lang==='zh'?'zh-CN':'en';document.getElementById('lang-btn').textContent=lang==='zh'?'EN':'中文';document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=t(e.dataset.i18n));document.querySelectorAll('[data-i18n-ph]').forEach(e=>e.placeholder=t(e.dataset.i18nPh));}
 function toggleLang(){lang=lang==='zh'?'en':'zh';localStorage.setItem('ml_admin_lang',lang);applyLang();if(!document.getElementById('app').classList.contains('hidden'))loadAll();}

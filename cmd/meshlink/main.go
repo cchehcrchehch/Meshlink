@@ -18,7 +18,7 @@ import (
 	"meshlink/internal/server"
 )
 
-const meshlinkVersion = "0.0.1"
+const meshlinkVersion = "0.1.0"
 
 // fileConfig 是 -config 指定的配置文件结构。命令行参数会覆盖同名配置。
 type fileConfig struct {

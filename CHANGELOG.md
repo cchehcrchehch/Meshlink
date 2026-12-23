@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0
+
+### 构建与发布
+- 发布三端构建产物：Linux amd64/arm64、Windows amd64/arm64、Android 科元创组件包 meshlink-0.1.0.kyc
+- CLI 版本号升级为 0.1.0，支持 -version
+- 服务端管理界面：Web 管理（设备/网络/踢下线/账号设置/中英文切换/一次性登录密钥注册）
+
+### 说明
+- 对标 ZeroTier/EasyTier/Tailscale 的下一步路线：NAT 穿透增强、中心化 ACL、SD-WAN 选路、SD-LAN 子网代理自动化（见 ROADMAP.md）
+
 ## 0.0.1
 
 从旧仓库基线重新开始小版本迭代（不做 1.0 正式版）。

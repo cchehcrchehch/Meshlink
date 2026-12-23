@@ -1,0 +1,39 @@
+name: Component
+
+on:
+  push:
+    paths:
+      - 'component/**'
+      - 'tools/packkyc/**'
+      - 'go.mod'
+      - '.github/workflows/component.yml'
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'component/**'
+      - 'tools/packkyc/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
+      - name: Test
+        run: go test ./...
+
+      - name: Package .kyc
+        run: go run ./tools/packkyc -src component -out dist/meshlink.kyc
+
+      - name: Show archive
+        run: unzip -l dist/meshlink.kyc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meshlink-kyc
+          path: dist/meshlink.kyc

@@ -16,6 +16,8 @@ import (
 	"meshlink/internal/server"
 )
 
+const meshlinkVersion = "0.0.1"
+
 // fileConfig 是 -config 指定的配置文件结构。命令行参数会覆盖同名配置。
 type fileConfig struct {
 	Mode          string   `json:"mode"`
@@ -43,8 +45,13 @@ func main() {
 		adv     = flag.String("advertise", "", "client 模式: 代理暴露的子网，逗号分隔，如 192.168.1.0/24")
 		status  = flag.String("status", "", "client 模式: 只读状态接口监听地址，如 127.0.0.1:9090，留空关闭")
 		cfgPath = flag.String("config", "", "配置文件路径（JSON），命令行参数优先")
+		showVer = flag.Bool("version", false, "显示版本号")
 	)
 	flag.Parse()
+	if *showVer {
+		fmt.Println("meshlink " + meshlinkVersion)
+		return
+	}
 
 	cfg := fileConfig{}
 	if *cfgPath != "" {

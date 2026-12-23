@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "node-a",
+  "servers": "tcp://signal.example.com:7000,backup.example.com",
+  "relay": false,
+  "network_name": "home",
+  "network_secret": "change-me",
+  "advertise": ["10.0.0.0/24"]
+}

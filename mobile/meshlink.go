@@ -5,10 +5,10 @@ package mobile
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 
 	"meshlink/internal/client"
+	"meshlink/internal/profile"
 )
 
 // TunProvider 由 Android 端实现。Establish 返回 tun fd，失败返回负数。
@@ -36,8 +36,17 @@ var (
 // Run 启动组网节点，阻塞直到 Stop 或出错。返回空字符串表示正常退出。
 func Run(provider TunProvider, configJSON string) string {
 	var cfg Config
-	if err := json.Unmarshal([]byte(configJSON), &cfg); err != nil {
-		return "配置解析失败: " + err.Error()
+	p, err := profile.Parse([]byte(configJSON))
+	if err != nil {
+		return err.Error()
+	}
+	cfg = Config{
+		Name:          p.Name,
+		Servers:       p.Servers,
+		Relay:         p.Relay,
+		NetworkName:   p.NetworkName,
+		NetworkSecret: p.NetworkSecret,
+		Advertise:     p.Advertise,
 	}
 	if cfg.Name == "" {
 		return "节点名不能为空"
@@ -98,4 +107,17 @@ func Stop() {
 		cancel()
 	}
 	mu.Unlock()
+}
+
+// ExportProfile 校验并规范化配置 JSON，返回可分享的 .mlk 内容。
+func ExportProfile(configJSON string) (string, error) {
+	p, err := profile.Parse([]byte(configJSON))
+	if err != nil {
+		return "", err
+	}
+	data, err := p.Marshal()
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }

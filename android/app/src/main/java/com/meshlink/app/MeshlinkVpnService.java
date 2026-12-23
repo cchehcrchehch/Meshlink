@@ -154,8 +154,12 @@ public class MeshlinkVpnService extends VpnService implements TunProvider {
                 .build();
 
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
+            try {
+                startForeground(NOTIFICATION_ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } catch (Throwable t) {
+                startForeground(NOTIFICATION_ID, notification);
+            }
         } else if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, 0);
         } else {

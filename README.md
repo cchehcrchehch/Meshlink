@@ -1,6 +1,6 @@
-# Meshlink
+# Meshlink 0.0.1（小版本迭代）
 
-一套轻量的异地组网工具：节点之间优先 P2P UDP 直连，打洞失败时经由中继节点或信令服务器转发，全程端到端加密。支持 Linux 与 Windows，并提供 Android 端源码。
+一套轻量的异地组网工具：节点之间优先 P2P UDP 直连，打洞失败时经由中继节点或信令服务器转发，全程端到端加密。支持 Linux 与 Windows，Android 端以科元创组件（`.kyc`）形式提供。
 
 ## 特性
 
@@ -11,6 +11,7 @@
 - **IPv6 双栈**：每个节点同时获得 `10.42.0.x` 与 `fd42::x` 虚拟地址
 - **端到端加密**：X25519 密钥协商 + AES-256-GCM，中继节点只能看到密文
 - **单文件部署**：Go 静态编译，无运行时依赖
+- **配置档案 `.mlk`**：节点配置可导出、导入与分享（JSON，客户端与核心共用校验）
 
 ## 架构
 
@@ -44,9 +45,12 @@ internal/server/       信令服务器与 UDP 中继
 internal/proto/        UDP 帧编解码
 internal/secure/       X25519 会话密钥与 AES-GCM
 internal/signal/       控制面消息
+internal/profile/      节点配置档案（.mlk）解析与校验
 internal/tun/          TUN 设备：Linux / Windows / 其他平台占位
-mobile/                gomobile 绑定入口（Android）
-android/               Android 工程（VpnService + 单页界面）
+component/             科元创组件（.kyc 源码：页面 + 权限桥）
+tools/packkyc/         组件打包工具
+docs/                  文档（配置档案说明）
+examples/              示例配置
 .github/workflows/     GitHub Actions 构建配置
 ```
 
@@ -192,34 +196,29 @@ Windows 端通过 [Wintun](https://www.wireguard.com/wintun/) 提供 TUN 接口�
 2. 放到 `meshlink.exe` 同目录，或加入 PATH
 3. 以管理员身份运行
 
-## Android 端
+## 科元创组件端
 
-Android 端由两部分组成：
+Android 端不再维护独立应用，改为科元创平台的 `.kyc` 组件：
 
-- `mobile/`：Go 核心通过 gomobile 编译为 AAR，导出 `Run(provider, configJSON)` 与 `Stop()`
-- `android/`：Java 应用，`MeshlinkVpnService` 实现 `TunProvider`，先由 Go 完成注册取得虚拟地址，再调用 `VpnService.Builder` 建立 VPN 并把 tun fd 交给 Go 核心
+- `component/` 为组件源码（页面 UI + 权限桥），入口 `index.html`；
+- 清单声明 `runtime: web`，权限 `vpn / notifications / network_state / internet`；
+- 界面为「连接 / 节点 / 设置」，设置内包含系统权限、`.mlk` 配置导入导出与关于页；
+- 组件通过 `KYC.requestPermission('vpn', ...)` 申请 VPN 权限；
+- **运行要求**：科元创 0.6.0+（arm64）内置 Meshlink 原生网络运行时；组件通过
+  `KYC.networkStart/networkStop/networkStatus` 建立与查看隧道。旧平台不支持。
 
-界面为单页：服务器地址（支持多入口）、节点名、中继开关、连接/断开、状态显示。
-
-### 构建 APK
-
-需要 JDK 17、Android SDK 34、NDK 26：
+### 打包与安装
 
 ```sh
-go install golang.org/x/mobile/cmd/gomobile@latest
-gomobile init
-mkdir -p android/app/libs
-gomobile bind -target=android/arm64,android/arm,android/amd64,android/386 -androidapi 24 \
-  -o android/app/libs/meshlink.aar ./mobile
-
-cd android && gradle assembleDebug
+go run ./tools/packkyc -src component -out dist/meshlink.kyc
 ```
 
-APK 输出在 `android/app/build/outputs/apk/debug/`。构建覆盖 ARM（`armeabi-v7a`、`arm64-v8a`）与 x86（`x86`、`x86_64`）四种 ABI。
+在科元创「商店 → 导入 .kyc」安装，或直接将 `dist/meshlink.kyc` 分享给其他设备。
 
-仓库内的 GitHub Actions 工作流 `.github/workflows/android.yml` 会在推送代码时自动完成上述步骤，打 `v*` 标签时还会把 APK 附加到对应 Release。需要注意：推送 `.github/workflows/` 下的文件要求 Token 具有 `workflow` 权限，或使用有写权限的部署密钥。
+仓库的 `.github/workflows/component.yml` 会在推送时运行 Go 测试并把打包好的 `.kyc`
+作为构建产物上传。
 
-Android 端最低支持 Android 7.0（API 24）。
+配置档案格式见 `docs/profile.md`，示例见 `examples/node.mlk`。
 
 ## 中转节点部署（systemd 安装包）
 
@@ -307,3 +306,10 @@ curl http://127.0.0.1:9090/status
 
 - 不要在公网直接暴露未加固的信令服务端口，建议配合防火墙白名单或内网部署
 - 推送代码用的 Token 与部署密钥请在构建完成后及时撤销
+
+
+## 版本策略
+
+- 从 `0.0.1` 起小版本迭代，不发布 1.0 正式版
+- 当前阶段平台：Linux（amd64/arm64）、Windows（amd64/arm64）、Android；苹果端与鸿蒙端后续迭代
+- 详细变更见 `CHANGELOG.md`，后续方向见 `ROADMAP.md`，参与开发规范见 `CONTRIBUTING.md`

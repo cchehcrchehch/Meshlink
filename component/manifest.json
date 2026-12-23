@@ -1,0 +1,11 @@
+{
+  "id": "meshlink",
+  "name": "Meshlink 组网",
+  "version": "0.0.2",
+  "description": "P2P 异地组网组件；连接能力等待科元创原生网络运行时接入",
+  "author": "Meshlink",
+  "runtime": "web",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "permissions": ["vpn", "notifications", "network_state", "internet"]
+}

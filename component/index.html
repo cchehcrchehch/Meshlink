@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meshlink 组网</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 id="pageTitle">连接</h1>
+</header>
+
+<main>
+  <section id="tab-connect" class="tab active">
+    <div class="banner">
+      连接将申请系统 VPN 权限；建立隧道后可在节点页查看在线节点。
+    </div>
+
+    <div class="card">
+      <label>节点名称
+        <input id="name" placeholder="node-a" autocomplete="off">
+      </label>
+      <label>信令服务器
+        <input id="servers" placeholder="tcp://signal.example.com:7000" autocomplete="off">
+      </label>
+      <button id="connect" class="primary">连接</button>
+      <p id="status" class="status">未连接</p>
+      <div class="stats">
+        <div><span class="muted">虚拟地址</span><strong id="vip">—</strong></div>
+        <div><span class="muted">流量</span><strong id="traffic">—</strong></div>
+        <div><span class="muted">在线节点</span><strong id="peers">0</strong></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>配置档案</h2>
+      <p class="muted">节点配置可导出为 .mlk（JSON），在设置页复制或粘贴导入。</p>
+    </div>
+  </section>
+
+  <section id="tab-nodes" class="tab">
+    <div class="card">
+      <h2>在线节点</h2>
+      <div id="nodeList"><p class="muted">暂无在线节点</p></div>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="tab">
+    <h2 class="section">通用</h2>
+    <div class="card">
+      <div class="row" id="permRow">
+        <div>
+          <div class="title">系统权限</div>
+          <div class="desc">查看 VPN、通知、网络权限状态</div>
+        </div>
+        <span id="permSummary" class="muted">查看 ›</span>
+      </div>
+      <div id="permList" class="perms" hidden></div>
+    </div>
+
+    <h2 class="section">配置档案 .mlk</h2>
+    <div class="card">
+      <textarea id="profile" rows="8" spellcheck="false"></textarea>
+      <div class="actions">
+        <button id="copy" class="ghost">复制</button>
+        <button id="apply" class="primary">导入</button>
+        <button id="reset" class="ghost">重置</button>
+      </div>
+      <p id="profileMsg" class="muted"></p>
+    </div>
+
+    <h2 class="section">关于</h2>
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="title">Meshlink 组网</div>
+          <div class="desc">组件版本 0.2.0 · 运行于科元创</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom">
+  <button data-tab="connect" class="active"><span>◉</span>连接</button>
+  <button data-tab="nodes"><span>▣</span>节点</button>
+  <button data-tab="settings"><span>⚙</span>设置</button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>

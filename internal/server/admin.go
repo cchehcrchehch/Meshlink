@@ -269,6 +269,7 @@ func (s *Server) RunAdmin(addr, user, pass, setupKey string) error {
 		var body struct {
 			Username string `json:"username"`
 			Password string `json:"password"`
+			Remember bool   `json:"remember"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
 		if st.pass != "" && (body.Username != st.user || body.Password != st.pass) {
@@ -276,7 +277,11 @@ func (s *Server) RunAdmin(addr, user, pass, setupKey string) error {
 			writeJSON(w, map[string]any{"error": "用户名或密码错误"})
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: st.session, Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		maxAge := 0
+		if body.Remember {
+			maxAge = 30 * 24 * 3600
+		}
+		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: st.session, Path: "/", MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/api/status", auth(func(w http.ResponseWriter, r *http.Request) {

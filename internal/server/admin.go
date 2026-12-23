@@ -1,6 +1,7 @@
 package server
 
 import (
+	"os"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -152,6 +153,17 @@ func (s *Server) RunAdmin(addr, user, pass string) error {
 	if user == "" {
 		user = "admin"
 	}
+	// 如果 /etc/meshlink/admin.json 存在，以文件中的管理员账号密码为准
+	if b, err := os.ReadFile("/etc/meshlink/admin.json"); err == nil {
+		var acc struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		if json.Unmarshal(b, &acc) == nil && acc.Username != "" && acc.Password != "" {
+			user = acc.Username
+			pass = acc.Password
+		}
+	}
 	sum := sha256.Sum256([]byte(user + ":" + pass))
 	st := &adminState{server: s, user: user, pass: pass, session: hex.EncodeToString(sum[:]), started: time.Now()}
 	mux := http.NewServeMux()
@@ -227,6 +239,53 @@ func (s *Server) RunAdmin(addr, user, pass string) error {
 	mux.HandleFunc("/api/nodes", auth(func(w http.ResponseWriter, r *http.Request) {
 		nodes, _ := s.snapshotAdmin()
 		writeJSON(w, map[string]any{"items": nodes})
+	}))
+	mux.HandleFunc("/api/account/update", auth(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, map[string]any{"error": "method not allowed"})
+			return
+		}
+		var body struct {
+			OldPassword string `json:"old_password"`
+			NewUsername string `json:"new_username"`
+			NewPassword string `json:"new_password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"error": "invalid json"})
+			return
+		}
+		if st.pass != "" && body.OldPassword != st.pass {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]any{"error": "当前密码错误"})
+			return
+		}
+		newUser := st.user
+		newPass := st.pass
+		if strings.TrimSpace(body.NewUsername) != "" {
+			newUser = strings.TrimSpace(body.NewUsername)
+		}
+		if body.NewPassword != "" {
+			if len(body.NewPassword) < 6 {
+				w.WriteHeader(http.StatusBadRequest)
+				writeJSON(w, map[string]any{"error": "新密码长度不能少于 6 位"})
+				return
+			}
+			newPass = body.NewPassword
+		}
+		sum := sha256.Sum256([]byte(newUser + ":" + newPass))
+		st.user = newUser
+		st.pass = newPass
+		st.session = hex.EncodeToString(sum[:])
+		_ = os.MkdirAll("/etc/meshlink", 0o755)
+		accData, _ := json.MarshalIndent(map[string]string{"username": newUser, "password": newPass}, "", "  ")
+		if err := os.WriteFile("/etc/meshlink/admin.json", accData, 0o600); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			writeJSON(w, map[string]any{"error": "保存管理员账号失败"})
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: st.session, Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		writeJSON(w, map[string]any{"ok": true, "username": newUser})
 	}))
 	mux.HandleFunc("/api/nodes/kick", auth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

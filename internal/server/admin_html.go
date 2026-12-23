@@ -27,12 +27,12 @@ input{padding:9px 12px;border-radius:8px;border:1px solid #334155;background:#0f
 </style></head><body><div class="wrap">
 <header><div><h1 data-i18n="title">Meshlink 管理面板</h1><div class="muted" id="sub">-</div></div>
 <div class="head-actions"><button class="sec" id="lang-btn" onclick="toggleLang()">EN</button><button class="sec" id="acct-btn" onclick="showPanel('account')" data-i18n="account">账号设置</button><button class="sec" id="refresh-btn" onclick="loadAll()" data-i18n="refresh">刷新</button></div></header>
-<div id="setup" class="hidden"><div class="card" style="max-width:400px;margin:0 auto"><h3>首次设置 · 输入一次性登录密钥</h3>
+<div id="setup" class="hidden"><div class="card" style="max-width:400px;margin:0 auto"><h3>注册管理员账号 · 输入一次性登录密钥</h3>
 <input id="setupKey" type="text" placeholder="一次性登录密钥">
-<input id="setupUser" type="text" placeholder="设置管理员用户名" value="admin">
-<input id="setupPass" type="password" placeholder="设置管理员密码（至少 6 位）">
+<input id="setupUser" type="text" placeholder="管理员用户名" value="admin">
+<input id="setupPass" type="password" placeholder="管理员密码（至少 6 位）">
 <input id="setupPass2" type="password" placeholder="确认密码">
-<button class="sec" onclick="doSetup()">完成初始化</button><div class="muted" id="setupMsg" style="margin-top:8px"></div></div></div>
+<button class="sec" onclick="doSetup()">完成注册</button><div class="muted" id="setupMsg" style="margin-top:8px"></div></div></div>
 <div id="login" class="hidden"><div class="card" style="max-width:360px;margin:0 auto"><h3 data-i18n="loginTitle">管理员登录</h3><input id="username" type="text" placeholder="admin" value="admin"><input id="password" type="password"><button class="sec" onclick="login()" data-i18n="loginBtn">登录</button><div class="muted" id="loginMsg" style="margin-top:8px"></div></div></div>
 <div id="app" class="hidden">
 <div class="cards" id="stats"></div>

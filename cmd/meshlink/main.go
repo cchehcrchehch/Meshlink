@@ -54,6 +54,7 @@ func main() {
 		adminToken = flag.String("admin-token", "", "server 模式: Web 管理界面管理员密码（兼容旧参数）")
 		adminUser = flag.String("admin-user", "admin", "server 模式: Web 管理界面管理员用户名")
 		adminPass = flag.String("admin-pass", "", "server 模式: Web 管理界面管理员密码（留空自动生成）")
+		adminSetupKey = flag.String("setup-key", "", "server 模式: 首次初始化一次性登录密钥（文件路径或字符串）")
 	)
 	flag.Parse()
 	if *showVer {
@@ -127,7 +128,15 @@ func main() {
 			log.Printf("管理界面管理员账号: %s / %s", adminUserVal, adminPassVal)
 			go func() {
 				log.Printf("管理界面监听 %s（设备与网络管理）", adminAddrVal)
-				if err := srvObj.RunAdmin(adminAddrVal, adminUserVal, adminPassVal); err != nil {
+				setupKeyVal := ""
+			if *adminSetupKey != "" {
+				if b, err := os.ReadFile(*adminSetupKey); err == nil {
+					setupKeyVal = strings.TrimSpace(string(b))
+				} else if !strings.HasPrefix(*adminSetupKey, "/") {
+					setupKeyVal = strings.TrimSpace(*adminSetupKey)
+				}
+			}
+			if err := srvObj.RunAdmin(adminAddrVal, adminUserVal, adminPassVal, setupKeyVal); err != nil {
 					log.Printf("管理界面退出: %v", err)
 				}
 			}()

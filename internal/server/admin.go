@@ -38,6 +38,8 @@ type adminState struct {
 	user     string
 	pass     string
 	session  string
+	setupKey string
+	needInit bool
 	started  time.Time
 }
 
@@ -149,11 +151,11 @@ type vipError struct{}
 func (e *vipError) Error() string { return "bad vip" }
 
 // RunAdmin 启动外部 Web 管理界面（默认 :7801），使用管理员用户名/密码登录。
-func (s *Server) RunAdmin(addr, user, pass string) error {
+func (s *Server) RunAdmin(addr, user, pass, setupKey string) error {
 	if user == "" {
 		user = "admin"
 	}
-	// 如果 /etc/meshlink/admin.json 存在，以文件中的管理员账号密码为准
+	needInit := false
 	if b, err := os.ReadFile("/etc/meshlink/admin.json"); err == nil {
 		var acc struct {
 			Username string `json:"username"`
@@ -162,10 +164,15 @@ func (s *Server) RunAdmin(addr, user, pass string) error {
 		if json.Unmarshal(b, &acc) == nil && acc.Username != "" && acc.Password != "" {
 			user = acc.Username
 			pass = acc.Password
+			setupKey = ""
 		}
 	}
+	if setupKey != "" {
+		needInit = true
+		pass = ""
+	}
 	sum := sha256.Sum256([]byte(user + ":" + pass))
-	st := &adminState{server: s, user: user, pass: pass, session: hex.EncodeToString(sum[:]), started: time.Now()}
+	st := &adminState{server: s, user: user, pass: pass, session: hex.EncodeToString(sum[:]), setupKey: setupKey, needInit: needInit, started: time.Now()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -199,9 +206,64 @@ func (s *Server) RunAdmin(addr, user, pass string) error {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		json.NewEncoder(w).Encode(v)
 	}
+	mux.HandleFunc("/api/setup-status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"needSetup": st.needInit})
+	})
+	mux.HandleFunc("/api/setup", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, map[string]any{"error": "method not allowed"})
+			return
+		}
+		if !st.needInit {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"error": "已完成初始化，无需重复设置"})
+			return
+		}
+		var body struct {
+			Key      string `json:"key"`
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"error": "invalid json"})
+			return
+		}
+		if body.Key != st.setupKey {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]any{"error": "一次性登录密钥错误"})
+			return
+		}
+		if strings.TrimSpace(body.Username) == "" || len(body.Password) < 6 {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"error": "用户名不能为空，密码至少 6 位"})
+			return
+		}
+		user := strings.TrimSpace(body.Username)
+		pass := body.Password
+		_ = os.MkdirAll("/etc/meshlink", 0o755)
+		accData, _ := json.MarshalIndent(map[string]string{"username": user, "password": pass}, "", "  ")
+		if err := os.WriteFile("/etc/meshlink/admin.json", accData, 0o600); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			writeJSON(w, map[string]any{"error": "保存管理员账号失败"})
+			return
+		}
+		sum := sha256.Sum256([]byte(user + ":" + pass))
+		st.user, st.pass, st.session = user, pass, hex.EncodeToString(sum[:])
+		st.setupKey = ""
+		st.needInit = false
+		_ = os.Remove("/etc/meshlink/setup-key")
+		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: st.session, Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		writeJSON(w, map[string]any{"ok": true, "username": user})
+	})
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, map[string]any{"error": "method not allowed"})
+			return
+		}
+		if st.needInit {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]any{"error": "请先使用一次性登录密钥完成初始化"})
 			return
 		}
 		var body struct {

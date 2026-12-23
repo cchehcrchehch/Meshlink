@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -31,9 +33,11 @@ type AdminNetwork struct {
 }
 
 type adminState struct {
-	server  *Server
-	token   string
-	started time.Time
+	server   *Server
+	user     string
+	pass     string
+	session  string
+	started  time.Time
 }
 
 func (s *Server) snapshotAdmin() ([]AdminNode, int) {
@@ -143,9 +147,13 @@ type vipError struct{}
 
 func (e *vipError) Error() string { return "bad vip" }
 
-// RunAdmin 启动外部 Web 管理界面（默认 :7801）。
-func (s *Server) RunAdmin(addr, token string) error {
-	st := &adminState{server: s, token: token, started: time.Now()}
+// RunAdmin 启动外部 Web 管理界面（默认 :7801），使用管理员用户名/密码登录。
+func (s *Server) RunAdmin(addr, user, pass string) error {
+	if user == "" {
+		user = "admin"
+	}
+	sum := sha256.Sum256([]byte(user + ":" + pass))
+	st := &adminState{server: s, user: user, pass: pass, session: hex.EncodeToString(sum[:]), started: time.Now()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -157,18 +165,15 @@ func (s *Server) RunAdmin(addr, token string) error {
 	})
 	auth := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if st.token != "" {
-				got := r.Header.Get("X-Admin-Token")
-				if got == "" {
-					got = r.URL.Query().Get("token")
-				}
+			if st.pass != "" {
+				got := r.Header.Get("X-Admin-Session")
 				if got == "" {
 					c, err := r.Cookie("ml_admin_token")
 					if err == nil {
 						got = c.Value
 					}
 				}
-				if got != st.token {
+				if got != st.session {
 					w.Header().Set("Content-Type", "application/json; charset=utf-8")
 					w.WriteHeader(http.StatusUnauthorized)
 					json.NewEncoder(w).Encode(map[string]any{"error": "未授权：需要管理令牌"})
@@ -187,14 +192,17 @@ func (s *Server) RunAdmin(addr, token string) error {
 			writeJSON(w, map[string]any{"error": "method not allowed"})
 			return
 		}
-		var body struct{ Token string `json:"token"` }
+		var body struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
 		json.NewDecoder(r.Body).Decode(&body)
-		if st.token != "" && body.Token != st.token {
+		if st.pass != "" && (body.Username != st.user || body.Password != st.pass) {
 			w.WriteHeader(http.StatusUnauthorized)
-			writeJSON(w, map[string]any{"error": "管理令牌错误"})
+			writeJSON(w, map[string]any{"error": "用户名或密码错误"})
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: body.Token, Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: st.session, Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/api/status", auth(func(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +213,7 @@ func (s *Server) RunAdmin(addr, token string) error {
 			"nodes":       len(nodes),
 			"online":      online,
 			"uptimeSec":   int(time.Since(st.started).Seconds()),
-			"authEnabled": st.token != "",
+			"authEnabled": st.pass != "",
 		})
 	}))
 	mux.HandleFunc("/api/networks", auth(func(w http.ResponseWriter, r *http.Request) {

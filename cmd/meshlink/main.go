@@ -51,7 +51,9 @@ func main() {
 		cfgPath = flag.String("config", "", "配置文件路径（JSON），命令行参数优先")
 		showVer = flag.Bool("version", false, "显示版本号")
 		adminAddr = flag.String("admin-addr", ":7801", "server 模式: 外部 Web 管理界面监听地址（off 关闭）")
-		adminToken = flag.String("admin-token", "", "server 模式: Web 管理界面登录令牌（留空自动生成）")
+		adminToken = flag.String("admin-token", "", "server 模式: Web 管理界面管理员密码（兼容旧参数）")
+		adminUser = flag.String("admin-user", "admin", "server 模式: Web 管理界面管理员用户名")
+		adminPass = flag.String("admin-pass", "", "server 模式: Web 管理界面管理员密码（留空自动生成）")
 	)
 	flag.Parse()
 	if *showVer {
@@ -97,6 +99,11 @@ func main() {
 	relayVal := *relay || cfg.Relay
 	adminAddrVal := pick("admin-addr", adminAddr, cfg.AdminAddr)
 	adminTokenVal := pick("admin-token", adminToken, cfg.AdminToken)
+	adminUserVal := pick("admin-user", adminUser, "")
+	adminPassVal := pick("admin-pass", adminPass, "")
+	if adminPassVal == "" {
+		adminPassVal = adminTokenVal
+	}
 
 	if nameVal == "" {
 		fmt.Fprintln(os.Stderr, "必须指定 name（命令行 -name 或配置文件 name）")
@@ -109,15 +116,18 @@ func main() {
 	case "server":
 		srvObj := server.New(nameVal, networkVal, secretVal)
 		if adminAddrVal != "" && adminAddrVal != "off" {
-			if adminTokenVal == "" {
-				b := make([]byte, 12)
+			if adminPassVal == "" {
+				b := make([]byte, 9)
 				randRead(b)
-				adminTokenVal = randHex(b)
-				log.Printf("管理界面登录令牌（自动生成）: %s", adminTokenVal)
+				adminPassVal = randHex(b)
 			}
+			if adminUserVal == "" {
+				adminUserVal = "admin"
+			}
+			log.Printf("管理界面管理员账号: %s / %s", adminUserVal, adminPassVal)
 			go func() {
 				log.Printf("管理界面监听 %s（设备与网络管理）", adminAddrVal)
-				if err := srvObj.RunAdmin(adminAddrVal, adminTokenVal); err != nil {
+				if err := srvObj.RunAdmin(adminAddrVal, adminUserVal, adminPassVal); err != nil {
 					log.Printf("管理界面退出: %v", err)
 				}
 			}()

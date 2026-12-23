@@ -1,0 +1,241 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+// AdminNode 是管理界面展示的设备（节点）信息。
+type AdminNode struct {
+	ID        string   `json:"id"`
+	FnvID     uint64   `json:"fnvId"`
+	Name      string   `json:"name"`
+	VIP       string   `json:"vip"`
+	VIP6      string   `json:"vip6"`
+	Relay     bool     `json:"relay"`
+	Routes    []string `json:"routes"`
+	Endpoint  string   `json:"endpoint"`
+	Remote    string   `json:"remote"`
+	Online    bool     `json:"online"`
+	LastSeen  string   `json:"lastSeen"`
+	LastSeenT int64    `json:"lastSeenTs"`
+}
+
+type AdminNetwork struct {
+	Name   string `json:"name"`
+	Nodes  int    `json:"nodes"`
+	Online int    `json:"online"`
+}
+
+type adminState struct {
+	server  *Server
+	token   string
+	started time.Time
+}
+
+func (s *Server) snapshotAdmin() ([]AdminNode, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	out := make([]AdminNode, 0, len(s.peers))
+	online := 0
+	for _, p := range s.peers {
+		ep := ""
+		if p.udp != nil {
+			ep = p.udp.String()
+		}
+		onlineNode := p.conn != nil && !p.lastSeen.IsZero() && now.Sub(p.lastSeen) < 90*time.Second
+		if onlineNode {
+			online++
+		}
+		remote := ""
+		if p.conn != nil {
+			remote = p.conn.RemoteAddr().String()
+		}
+		out = append(out, AdminNode{
+			ID:        fmtID(p.info.ID),
+			FnvID:     p.info.ID,
+			Name:      p.info.Name,
+			VIP:       p.info.VIP,
+			VIP6:      p.info.VIP6,
+			Relay:     p.info.Relay,
+			Routes:    p.info.Routes,
+			Endpoint:  ep,
+			Remote:    remote,
+			Online:    onlineNode,
+			LastSeen:  formatUnix(p.lastSeen),
+			LastSeenT: p.lastSeen.Unix(),
+		})
+	}
+	return out, online
+}
+
+func fmtID(id uint64) string {
+	const hex = "0123456789abcdef"
+	if id == 0 {
+		return "0"
+	}
+	var b [16]byte
+	for i := 15; i >= 0; i-- {
+		b[i] = hex[id&0xf]
+		id >>= 4
+	}
+	return strings.TrimLeft(string(b[:]), "0")
+}
+
+func formatUnix(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.Format("2006-01-02 15:04:05")
+}
+
+// KickNode 断开并移除指定节点，释放其虚拟 IP。
+func (s *Server) KickNode(fnvID uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.peers[fnvID]
+	if !ok {
+		return false
+	}
+	if p.conn != nil {
+		p.conn.Close()
+	}
+	if p.info.VIP != "" {
+		var idx int
+		if _, err := fmtSscanf(p.info.VIP, &idx); err == nil && idx >= 0 && idx < 256 {
+			s.usedVIP[byte(idx)] = false
+		}
+	}
+	delete(s.peers, fnvID)
+	return true
+}
+
+func fmtSscanf(vip string, out *int) (int, error) {
+	var n int
+	_, err := fmtSscanfImpl(vip, &n)
+	*out = n
+	return 1, err
+}
+
+func fmtSscanfImpl(vip string, out *int) (int, error) {
+	prefix := "10.42.0."
+	if !strings.HasPrefix(vip, prefix) {
+		return 0, errBadVIP
+	}
+	n := 0
+	for _, c := range vip[len(prefix):] {
+		if c < '0' || c > '9' {
+			return 0, errBadVIP
+		}
+		n = n*10 + int(c-'0')
+	}
+	*out = n
+	return 1, nil
+}
+
+var errBadVIP = &vipError{}
+
+type vipError struct{}
+
+func (e *vipError) Error() string { return "bad vip" }
+
+// RunAdmin 启动外部 Web 管理界面（默认 :7801）。
+func (s *Server) RunAdmin(addr, token string) error {
+	st := &adminState{server: s, token: token, started: time.Now()}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(adminHTML))
+	})
+	auth := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if st.token != "" {
+				got := r.Header.Get("X-Admin-Token")
+				if got == "" {
+					got = r.URL.Query().Get("token")
+				}
+				if got == "" {
+					c, err := r.Cookie("ml_admin_token")
+					if err == nil {
+						got = c.Value
+					}
+				}
+				if got != st.token {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusUnauthorized)
+					json.NewEncoder(w).Encode(map[string]any{"error": "未授权：需要管理令牌"})
+					return
+				}
+			}
+			h(w, r)
+		}
+	}
+	writeJSON := func(w http.ResponseWriter, v any) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		json.NewEncoder(w).Encode(v)
+	}
+	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, map[string]any{"error": "method not allowed"})
+			return
+		}
+		var body struct{ Token string `json:"token"` }
+		json.NewDecoder(r.Body).Decode(&body)
+		if st.token != "" && body.Token != st.token {
+			w.WriteHeader(http.StatusUnauthorized)
+			writeJSON(w, map[string]any{"error": "管理令牌错误"})
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "ml_admin_token", Value: body.Token, Path: "/", MaxAge: 7 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("/api/status", auth(func(w http.ResponseWriter, r *http.Request) {
+		nodes, online := s.snapshotAdmin()
+		writeJSON(w, map[string]any{
+			"name":        s.name,
+			"network":     s.networkName,
+			"nodes":       len(nodes),
+			"online":      online,
+			"uptimeSec":   int(time.Since(st.started).Seconds()),
+			"authEnabled": st.token != "",
+		})
+	}))
+	mux.HandleFunc("/api/networks", auth(func(w http.ResponseWriter, r *http.Request) {
+		nodes, online := s.snapshotAdmin()
+		name := s.networkName
+		if name == "" {
+			name = "开放网络"
+		}
+		writeJSON(w, map[string]any{"items": []AdminNetwork{{Name: name, Nodes: len(nodes), Online: online}}})
+	}))
+	mux.HandleFunc("/api/nodes", auth(func(w http.ResponseWriter, r *http.Request) {
+		nodes, _ := s.snapshotAdmin()
+		writeJSON(w, map[string]any{"items": nodes})
+	}))
+	mux.HandleFunc("/api/nodes/kick", auth(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, map[string]any{"error": "method not allowed"})
+			return
+		}
+		var body struct{ ID uint64 `json:"id"` }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"error": "invalid json"})
+			return
+		}
+		ok := s.KickNode(body.ID)
+		writeJSON(w, map[string]any{"ok": ok})
+	}))
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	return srv.ListenAndServe()
+}
+
+var _ = sync.Mutex{}

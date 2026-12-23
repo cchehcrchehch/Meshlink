@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -20,6 +22,8 @@ const meshlinkVersion = "0.0.1"
 
 // fileConfig 是 -config 指定的配置文件结构。命令行参数会覆盖同名配置。
 type fileConfig struct {
+	AdminAddr     string   
+	AdminToken    string   
 	Mode          string   `json:"mode"`
 	Name          string   `json:"name"`
 	Listen        string   `json:"listen"`
@@ -46,6 +50,8 @@ func main() {
 		status  = flag.String("status", "", "client 模式: 只读状态接口监听地址，如 127.0.0.1:9090，留空关闭")
 		cfgPath = flag.String("config", "", "配置文件路径（JSON），命令行参数优先")
 		showVer = flag.Bool("version", false, "显示版本号")
+		adminAddr = flag.String("admin-addr", ":7801", "server 模式: 外部 Web 管理界面监听地址（off 关闭）")
+		adminToken = flag.String("admin-token", "", "server 模式: Web 管理界面登录令牌（留空自动生成）")
 	)
 	flag.Parse()
 	if *showVer {
@@ -89,6 +95,8 @@ func main() {
 	advVal := pick("advertise", adv, strings.Join(cfg.Advertise, ","))
 	statusVal := pick("status", status, cfg.StatusAddr)
 	relayVal := *relay || cfg.Relay
+	adminAddrVal := pick("admin-addr", adminAddr, cfg.AdminAddr)
+	adminTokenVal := pick("admin-token", adminToken, cfg.AdminToken)
 
 	if nameVal == "" {
 		fmt.Fprintln(os.Stderr, "必须指定 name（命令行 -name 或配置文件 name）")
@@ -99,7 +107,22 @@ func main() {
 
 	switch modeVal {
 	case "server":
-		if err := server.New(nameVal, networkVal, secretVal).Run(listenVal); err != nil {
+		srvObj := server.New(nameVal, networkVal, secretVal)
+		if adminAddrVal != "" && adminAddrVal != "off" {
+			if adminTokenVal == "" {
+				b := make([]byte, 12)
+				randRead(b)
+				adminTokenVal = randHex(b)
+				log.Printf("管理界面登录令牌（自动生成）: %s", adminTokenVal)
+			}
+			go func() {
+				log.Printf("管理界面监听 %s（设备与网络管理）", adminAddrVal)
+				if err := srvObj.RunAdmin(adminAddrVal, adminTokenVal); err != nil {
+					log.Printf("管理界面退出: %v", err)
+				}
+			}()
+		}
+		if err := srvObj.Run(listenVal); err != nil {
 			log.Fatalf("服务器退出: %v", err)
 		}
 	case "client":
@@ -127,3 +150,13 @@ func main() {
 		os.Exit(2)
 	}
 }
+
+func randRead(b []byte) {
+	if _, err := rand.Read(b); err != nil {
+		for i := range b {
+			b[i] = byte(i * 31)
+		}
+	}
+}
+
+func randHex(b []byte) string { return hex.EncodeToString(b) }

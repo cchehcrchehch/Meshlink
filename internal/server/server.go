@@ -23,10 +23,11 @@ const (
 )
 
 type peerEntry struct {
-	info signal.PeerInfo
-	udp  *net.UDPAddr
-	conn net.Conn
-	enc  *json.Encoder
+	info     signal.PeerInfo
+	udp      *net.UDPAddr
+	conn     net.Conn
+	enc      *json.Encoder
+	lastSeen time.Time
 }
 
 // Server 持有全部节点状态。
@@ -127,6 +128,7 @@ func (s *Server) handleConn(conn net.Conn) {
 	}
 	entry.conn = conn
 	entry.enc = enc
+	entry.lastSeen = time.Now()
 	v4, v6 := s.allocVIPLocked(id, entry)
 	entry.info = signal.PeerInfo{
 		ID:     id,
@@ -231,9 +233,12 @@ func (s *Server) onHello(f *proto.Frame, addr *net.UDPAddr) {
 	s.mu.Lock()
 	p := s.peers[f.Src]
 	changed := false
-	if p != nil && (p.udp == nil || p.udp.String() != addr.String()) {
-		p.udp = addr
-		changed = true
+	if p != nil {
+		p.lastSeen = time.Now()
+		if p.udp == nil || p.udp.String() != addr.String() {
+			p.udp = addr
+			changed = true
+		}
 	}
 	s.mu.Unlock()
 	ack := (&proto.Frame{Type: proto.TypeProbe, Src: 0, Dst: f.Src}).Encode()
